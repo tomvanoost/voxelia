@@ -212,13 +212,13 @@ function startWorld(meta, opts) {
   G.world = new World(meta, scene, mats);
   const sv = Store.get('voxelia_w_' + meta.id);
   G.player = newPlayer(); G.inv = new Array(36).fill(null); G.sel = 0; G.mobs = []; G.drops = []; G.time = 0.03;
-  G.armor = [null, null, null, null]; G.spawnerState = {}; for (const p of G.projectiles || []) scene.remove(p.mesh); G.projectiles = [];
+  G.armor = [null, null, null, null]; G.spawnerState = {}; G.furnaces = {}; G.furnaceOpen = null; for (const p of G.projectiles || []) scene.remove(p.mesh); G.projectiles = [];
   const P = G.player;
   if (sv) {
     if (!meta.online) for (const k in sv.edits || {}) { const arr = sv.edits[k]; const m = new Map(); for (let i = 0; i < arr.length; i += 2) m.set(arr[i], arr[i + 1]); G.world.edits.set(k, m); }
     const p = sv.p; P.pos.set(p.x, p.y, p.z); P.yaw = p.yaw; P.pitch = p.pitch; P.health = p.hp; P.food = p.food; P.flying = !!p.fly; P.spawn = p.spawn;
     G.inv = (sv.inv || []).concat(new Array(36).fill(null)).slice(0, 36); G.sel = sv.sel || 0; G.time = sv.time || 0.03;
-    G.armor = (sv.armor || [null, null, null, null]).slice(0, 4); G.spawnerState = sv.spawners || {};
+    G.armor = (sv.armor || [null, null, null, null]).slice(0, 4); G.spawnerState = sv.spawners || {}; G.furnaces = sv.furnaces || {}; P.bedSet = !!sv.bedSet;
     P.needsY = false;
   } else {
     const [sx, sz] = findSpawn(G.world.terrain); P.pos.set(sx, 100, sz); P.needsY = true;
@@ -241,7 +241,7 @@ function saveWorld() {
   if (!G.world || G.state !== 'play') return true;
   const P = G.player; const edits = {};
   if (!G.meta.online) for (const [k, m] of G.world.edits) { const a = []; for (const [i, id] of m) a.push(i, id); edits[k] = a; }
-  const ok = Store.set('voxelia_w_' + G.meta.id, { p: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, hp: P.health, food: P.food, fly: P.flying, spawn: P.spawn }, inv: G.inv, sel: G.sel, time: G.time, armor: G.armor, spawners: G.spawnerState, edits });
+  const ok = Store.set('voxelia_w_' + G.meta.id, { p: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, hp: P.health, food: P.food, fly: P.flying, spawn: P.spawn }, inv: G.inv, sel: G.sel, time: G.time, armor: G.armor, spawners: G.spawnerState, furnaces: G.furnaces, bedSet: P.bedSet, edits });
   G.meta.last = Date.now(); saveWorldList(G.meta);
   if (!ok) toast('Could not save — browser storage is full or blocked');
   return ok;
@@ -262,7 +262,7 @@ let target = null, targetMob = null, breaking = null, breakCD = 0, lastAttack = 
 function update(dt) {
   const W = G.world, P = G.player, M = G.meta, creative = M.mode === 'creative';
   W.update(P.pos.x, P.pos.z, settings.rd, 7);
-  if (P.needsY) { const c = W.chunkAt(Math.floor(P.pos.x), Math.floor(P.pos.z)); if (c) { P.pos.y = W.hmAt(Math.floor(P.pos.x), Math.floor(P.pos.z)) + 1; P.spawn = [P.pos.x, P.pos.y, P.pos.z]; P.needsY = false; } else return; }
+  if (P.needsY) { const c = W.chunkAt(Math.floor(P.pos.x), Math.floor(P.pos.z)); if (c) { if (P.tpY == null) P.pos.y = W.hmAt(Math.floor(P.pos.x), Math.floor(P.pos.z)) + 1; else P.pos.y = P.tpY; if (!P.tpKeep) P.spawn = [P.pos.x, P.pos.y, P.pos.z]; P.needsY = false; P.tpKeep = false; P.tpY = null; } else return; }
   // spawn queued animals
   const passive = G.mobs.filter(m => !m.def.hostile).length;
   while (W.pendingMobSpawns.length) { const s = W.pendingMobSpawns.pop(); if (passive < 26 && Math.hypot(s[1] - P.pos.x, s[3] - P.pos.z) < settings.rd * 16) spawnMob(s[0], s[1], s[2], s[3]); }
@@ -328,10 +328,17 @@ function update(dt) {
   for (const p of G.projectiles) if (p.dead) { scene.remove(p.mesh); p.mesh.geometry.dispose(); }
   G.projectiles = G.projectiles.filter(p => !p.dead);
   spawnerTick(dt);
+  furnaceTick(dt);
+  if (window.SMP) SMP.update(dt);
   G.saveT += dt; if (G.saveT > 25) { G.saveT = 0; saveWorld(); }
   if (window.MP) MP.update(dt);
 }
 
+// teleport: waits for the chunk to load, then puts you on the ground (or at height y)
+function teleport(x, y, z) {
+  const P = G.player; P.pos.set(x, y == null ? 200 : y, z); P.vel.set(0, 0, 0); P.fallStart = null;
+  P.needsY = true; P.tpKeep = true; P.tpY = y == null ? null : y;
+}
 function spawnMob(type, x, y, z) { const m = new Mob(type, x, y, z); G.mobs.push(m); scene.add(m.model); return m; }
 function spawnDrop(id, n, x, y, z, remote) { const d = new Drop(id, n, x, y, z, entMat()); G.drops.push(d); scene.add(d.mesh); if (!remote && window.MP && MP.active) MP.drop(d); return d; }
 function trySpawnGloom() {
@@ -366,6 +373,41 @@ G.windBurst = function (pos, push) {
 const LOOT = [[143, 1, 1, 6], [144, 1, 1, 4], [145, 1, 1, 5], [146, 1, 1, 6], [118, 1, 1, 4], [119, 1, 1, 4], [121, 1, 1, 4], [120, 1, 1, 3], [102, 2, 5, 10], [141, 1, 3, 4], [104, 1, 2, 3], [140, 1, 1, 2], [109, 2, 4, 6], [107, 2, 4, 5]];
 const LOOT_W = LOOT.reduce((a, l) => a + l[3], 0);
 function spawnerType(sp) { return ['skeleton', 'spider', 'breeze'][hash32(G.meta.seed, sp.x, sp.y, sp.z) % 3]; }
+/* ---------- furnaces ---------- */
+function furnaceAt(k) { return G.furnaces[k] || (G.furnaces[k] = { s: [null, null, null], burn: 0, burnMax: 0, prog: 0 }); }
+function furnaceTick(dt) {
+  for (const k in G.furnaces) {
+    const f = G.furnaces[k], [inp, fuel, out] = f.s;
+    const res = inp && SMELT[inp.id];
+    const canOut = res && (!out || (out.id === res && out.n < stackOf(res)));
+    if (f.burn <= 0 && canOut && fuel && FUEL[fuel.id]) { f.burn = f.burnMax = FUEL[fuel.id]; fuel.n--; if (!fuel.n) f.s[1] = null; }
+    if (f.burn > 0) f.burn -= dt;
+    if (f.burn > 0 && canOut) {
+      f.prog += dt / 5;
+      if (f.prog >= 1) { f.prog = 0; inp.n--; if (!inp.n) f.s[0] = null; if (out) out.n++; else f.s[2] = { id: res, n: 1 }; }
+    } else if (!canOut) f.prog = 0;
+    if (G.furnaceOpen === k) drawFurnace();
+  }
+}
+function drawFurnace() {
+  const f = G.furnaces[G.furnaceOpen]; if (!f) return;
+  ['in', 'fuel', 'out'].forEach((nm, i) => { const el = $('#f_' + nm), it = f.s[i]; el.innerHTML = it ? `<img src="${iconURL(it.id)}" alt=""><span class="n">${it.n > 1 ? it.n : ''}</span>` : ''; el.title = it ? labelOf(it.id) : ['Item to smelt or cook', 'Fuel: coal, wood, planks…', 'Result'][i]; });
+  $('#f_flame').style.height = (f.burnMax ? Math.max(0, f.burn / f.burnMax) * 100 : 0) + '%';
+  $('#f_arrow').style.width = Math.round(f.prog * 100) + '%';
+}
+function furnaceTap(i, one) {
+  const f = G.furnaces[G.furnaceOpen]; if (!f) return;
+  if (i === 2) { // result: take it
+    const o = f.s[2]; if (!o) return;
+    if (!G.cursor) { G.cursor = o; f.s[2] = null; } else if (G.cursor.id === o.id && G.cursor.n + o.n <= stackOf(o.id)) { G.cursor.n += o.n; f.s[2] = null; }
+  } else {
+    const c = G.cursor;
+    if (c && i === 0 && !SMELT[c.id]) { toast("That can't be smelted or cooked"); return; }
+    if (c && i === 1 && !FUEL[c.id]) { toast("That doesn't burn"); return; }
+    placeInto(f.s, i, one, false);
+  }
+  sfx('click'); drawFurnace(); renderInv();
+}
 function spawnerTick(dt) {
   if (G.meta.mode !== 'survival') return;
   const P = G.player, W = G.world;
@@ -416,14 +458,14 @@ function hurtPlayer(dmg, push, raw) {
   if (P.health <= 0) die();
 }
 function die() {
-  const P = G.player; P.dead = true; returnCursor(); returnCraftGrid();
+  const P = G.player; P.dead = true; if (window.SMP) SMP.onDeath(); returnCursor(); returnCraftGrid();
   for (let i = 0; i < 36; i++) { const s = G.inv[i]; if (s) { spawnDrop(s.id, s.n, P.pos.x, P.pos.y + 1, P.pos.z); G.inv[i] = null; } }
   for (let i = 0; i < 4; i++) { const s = G.armor[i]; if (s) { spawnDrop(s.id, 1, P.pos.x, P.pos.y + 1, P.pos.z); G.armor[i] = null; } }
   updateHotbar(); releaseLock(); show('death');
 }
 function respawn() {
   const P = G.player; P.dead = false; P.health = 20; P.food = 20; P.exh = 0; P.vel.set(0, 0, 0); P.fallStart = null;
-  const s = P.spawn || [0.5, 80, 0.5]; P.pos.set(s[0], s[1], s[2]);
+  const s = (window.SMP && SMP.on() && !P.bedSet) ? SMP.spawnPos() : (P.spawn || [0.5, 80, 0.5]); P.pos.set(s[0], s[1], s[2]);
   if (G.world.get(Math.floor(s[0]), Math.floor(s[1]), Math.floor(s[2])) !== 0 || G.world.get(Math.floor(s[0]), Math.floor(s[1]) + 1, Math.floor(s[2])) !== 0) P.pos.y = G.world.hmAt(Math.floor(s[0]), Math.floor(s[2])) + 1;
   updateStats(); show('hud');
 }
@@ -493,6 +535,7 @@ function interact(dt) {
   if (!P.dead) for (const m of G.mobs) { const t = m.rayHit(eye, dir); if (t >= 0 && t < Math.min(best, 3.6)) { best = t; targetMob = m; } }
   targetPlayer = null;
   if (!P.dead && window.MP && MP.active) { const hp = MP.rayPlayers(eye, dir); if (hp && hp.t < Math.min(best, 3.6)) { best = hp.t; targetPlayer = hp; targetMob = null; } }
+  if (window.SMP) SMP.aim(eye, dir, target ? target.t : 5);
   if (target && !targetMob && !targetPlayer) {
     const d = BLOCKS[target.id]; selBox.visible = true;
     if (d.shape === 'torch') { selBox.scale.set(0.3, 0.65, 0.3); const o = target.id >= 68 ? WALL_TORCH_DIR[target.id - 68] : [0, 0]; selBox.position.set(target.x + 0.5 + o[0] * 0.36, target.y + (target.id >= 68 ? 0.52 : 0.32), target.z + 0.5 + o[1] * 0.36); }
@@ -501,7 +544,8 @@ function interact(dt) {
   } else selBox.visible = false;
   if (press.down && !press.moved && performance.now() - press.t0 > HOLD_MS) press.holding = true;
   if (press.down && press.holding && !P.dead && !G.paused && !G.invOpen) {
-    if (targetPlayer) { if (attackCharge() >= 1) attackPlayer(targetPlayer); breaking = null; }
+    if (window.SMP && SMP.targetNPC) { breaking = null; }
+    else if (targetPlayer) { if (attackCharge() >= 1) attackPlayer(targetPlayer); breaking = null; }
     else if (targetMob) { if (attackCharge() >= 1) attackMob(targetMob); breaking = null; }
     else if (target) {
       if (creative) { if (breakCD <= 0) { breakBlock(target); breakCD = 0.24; } breaking = null; }
@@ -554,6 +598,7 @@ function breakBlock(t) {
   const id = W.get(t.x, t.y, t.z); if (!id || BLOCKS[id].hardness < 0) return;
   const harvest = canHarvest(id);
   W.set(t.x, t.y, t.z, 0); burst(id, t.x, t.y, t.z); sfx('dig'); G.player.swing = 1;
+  if (isFurnace(id)) { const k = t.x + ',' + t.y + ',' + t.z, f = G.furnaces[k]; if (f) { for (const it of f.s) if (it) spawnDrop(it.id, it.n, t.x + 0.5, t.y + 0.5, t.z + 0.5); delete G.furnaces[k]; } }
   if (isBed(id)) { const dir = (id - BED0) >> 1, head = (id - BED0) & 1, v = BED_DIRS[dir], s = head ? -1 : 1; const ox = t.x + v[0] * s, oz = t.z + v[1] * s; if (isBed(W.get(ox, t.y, oz))) W.set(ox, t.y, oz, 0); }
   const above = W.get(t.x, t.y + 1, t.z);
   for (const [i, [dx, dz]] of WALL_TORCH_DIR.entries()) { const tx = t.x - dx, tz = t.z - dz; if (G.world.get(tx, t.y, tz) === 68 + i) { G.world.set(tx, t.y, tz, 0); if (!creative) spawnDrop(58, 1, tx + 0.5, t.y + 0.5, tz + 0.5); } }
@@ -567,11 +612,14 @@ function breakBlock(t) {
 function useAction() {
   const P = G.player, W = G.world, creative = G.meta.mode === 'creative';
   if (P.dead) return;
+  if (window.SMP && SMP.useNPC()) return;
   if (targetPlayer) { attackPlayer(targetPlayer); return; }
   if (targetMob) { attackMob(targetMob); return; }
   const h = held(); const it = h && ITEMS[h.id];
   if (target && isBed(target.id)) { trySleep(target); return; }
+  if (window.SMP && SMP.use(target)) return;
   if (target && target.id === 25 && !(P.sneak)) { openInv(true); return; }
+  if (target && isFurnace(target.id) && !P.sneak) { const k = target.x + ',' + target.y + ',' + target.z; furnaceAt(k); openInv(false, k); return; }
   if (h && h.id === 135) {
     const wh = W.raycast(eyePos(), lookDir(), 5, true);
     if (wh && wh.id === 11) { W.set(wh.x, wh.y, wh.z, 0); if (!creative) { if (h.n > 1) { h.n--; if (addItem(136, 1)) spawnDrop(136, 1, P.pos.x, P.pos.y + 1, P.pos.z); } else G.inv[G.sel] = { id: 136, n: 1 }; updateHotbar(); } sfx('pop'); P.swing = 1; }
@@ -613,7 +661,8 @@ function useAction() {
     }
     if (placeId === 23 && below !== 5 && below !== 23) return;
     if (def.solid && bodyOverlap(x, y, z)) return;
-    W.set(x, y, z, placeId);
+    if (placeId === 78) { const f = lookDir(); const d = Math.abs(f.x) > Math.abs(f.z) ? (f.x > 0 ? 1 : 3) : (f.z > 0 ? 2 : 0); W.set(x, y, z, 78 + d); }
+    else W.set(x, y, z, placeId);
   }
   consumeHeld(); sfx('place'); P.swing = 1;
 }
@@ -625,7 +674,7 @@ function trySleep(t) {
   const P = G.player;
   if (G.dayLight > 0.45) { P.spawn = [t.x + 0.5, t.y + 1, t.z + 0.5]; toast('Respawn point set. You can only sleep at night'); return; }
   if (G.mobs.some(m => m.def.hostile && m.pos.distanceTo(P.pos) < 9)) { toast('You may not rest now, there are monsters nearby'); return; }
-  P.spawn = [t.x + 0.5, t.y + 1, t.z + 0.5];
+  P.spawn = [t.x + 0.5, t.y + 1, t.z + 0.5]; P.bedSet = true;
   const f = $('#sleep'); f.classList.add('on'); G.sleeping = true;
   setTimeout(() => { G.time = 0.02; for (const m of G.mobs) if (m.def.hostile) { m.dead = true; m.noDrop = true; } toast('Good morning! Respawn point set'); saveWorld(); }, 1400);
   setTimeout(() => { f.classList.remove('on'); G.sleeping = false; }, 2200);
@@ -695,11 +744,11 @@ function render(dt) {
 }
 
 /* ================= UI ================= */
-const screens = ['title', 'create', 'loading', 'hud', 'pause', 'inv', 'death', 'confirm', 'mp', 'srv'];
+const screens = ['title', 'create', 'loading', 'hud', 'pause', 'inv', 'death', 'confirm', 'mp', 'srv', 'pmenu'];
 function show(name) {
-  for (const s of screens) $('#' + s).classList.toggle('hidden', !(s === name || (s === 'hud' && ['pause', 'inv', 'death'].includes(name))));
+  for (const s of screens) $('#' + s).classList.toggle('hidden', !(s === name || (s === 'hud' && ['pause', 'inv', 'death', 'pmenu'].includes(name))));
   $('#hud').classList.toggle('dim', name !== 'hud');
-  G.paused = name === 'pause'; G.invOpen = name === 'inv';
+  G.paused = name === 'pause' || name === 'srv'; G.invOpen = name === 'inv' || name === 'pmenu';
   setTimeout(updateLockHint, 0);
   if (name === 'title') renderWorldList();
 }
@@ -746,14 +795,14 @@ function updateStats() {
 let invPick = null, creativeTab = 'blocks';
 G.cursor = null; // the stack you're carrying with the mouse / finger in the inventory
 const CREATIVE_TABS = {
-  blocks: [1, 2, 3, 4, 36, 37, 24, 5, 35, 6, 7, 19, 21, 8, 38, 39, 10, 25, 40, 58, 72, 73, 74, 75, 76, 13, 14, 15, 16, 42, 43, 44, 45, 12, 17, 18, 23, 57, 26, 27, 46, 29, 31, 28, 47, 30],
+  blocks: [1, 2, 3, 4, 36, 37, 24, 5, 35, 6, 7, 19, 21, 8, 38, 39, 10, 25, 78, 40, 58, 72, 73, 74, 75, 76, 13, 14, 15, 16, 42, 43, 44, 45, 12, 17, 18, 23, 57, 26, 27, 46, 29, 31, 28, 47, 30],
   nature: [9, 20, 22, 32, 33, 34, 56, 41, 1, 17, 5, 23, 57],
-  items: [142, 140, 139, 143, 144, 145, 146, 137, 138, 141, 130, 135, 136, 100, 101, 102, 103, 104, 105, 106, 107, 131, 132, 133, 134, 108, 109, ...Array.from({ length: 20 }, (_, i) => 110 + i)],
+  items: [147, 148, 149, 150, 151, 152, 153, 154, 142, 140, 139, 143, 144, 145, 146, 137, 138, 141, 130, 135, 136, 100, 101, 102, 103, 104, 105, 106, 107, 131, 132, 133, 134, 108, 109, ...Array.from({ length: 20 }, (_, i) => 110 + i)],
 };
 G.craft = new Array(9).fill(null); G.craftSize = 2;
-function openInv(table) { if (G.player.dead) return; invPick = null; G.cursor = null; G.craftSize = table ? 3 : 2; releaseLock(); show('inv'); renderInv(); }
+function openInv(table, furnaceKey) { if (G.player.dead) return; invPick = null; G.cursor = null; G.craftSize = table ? 3 : 2; G.furnaceOpen = furnaceKey || null; releaseLock(); show('inv'); renderInv(); }
 function returnCraftGrid() { for (let i = 0; i < 9; i++) { const c = G.craft[i]; if (c) { const left = addItem(c.id, c.n); if (left) spawnDrop(c.id, left, G.player.pos.x, G.player.pos.y + 1, G.player.pos.z); G.craft[i] = null; } } }
-function closeInv() { returnCursor(); returnCraftGrid(); show('hud'); if (mouseUser) requestLock(); updateLockHint(); }
+function closeInv() { returnCursor(); returnCraftGrid(); G.furnaceOpen = null; show('hud'); if (mouseUser) requestLock(); updateLockHint(); }
 function gridMatch() {
   const S = G.craftSize; let r0 = 9, r1 = -1, c0 = 9, c1 = -1;
   for (let r = 0; r < S; r++) for (let c = 0; c < S; c++) if (G.craft[r * 3 + c]) { r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
@@ -778,9 +827,10 @@ function gridMatch() {
 }
 function renderInv() {
   const creative = G.meta.mode === 'creative';
-  $('#invTitle').textContent = creative ? 'Creative Inventory' : G.craftSize === 3 ? 'Crafting Table' : 'Inventory';
+  $('#invTitle').textContent = G.furnaceOpen ? 'Furnace' : creative ? 'Creative Inventory' : G.craftSize === 3 ? 'Crafting Table' : 'Inventory';
   $('#ctabs').style.display = creative ? '' : 'none';
-  $('#craft').style.display = creative ? 'none' : '';
+  $('#craft').style.display = creative || G.furnaceOpen ? 'none' : '';
+  $('#furnacePanel').style.display = G.furnaceOpen ? '' : 'none'; if (G.furnaceOpen) drawFurnace();
   $('#armorSlots').style.display = creative ? 'none' : '';
   $('#cgrid').style.display = creative ? '' : 'none';
   $('#igrid').style.display = creative ? 'none' : '';
@@ -1054,13 +1104,14 @@ on('#bRespawn', respawn);
 on('#bDeathQuit', () => { respawn(); saveWorld(); teardown(); G.state = 'title'; G.meta = null; show('title'); });
 $('#inv').addEventListener('contextmenu', e => {
   e.preventDefault();
-  const s = e.target.closest('[data-i]'), g = e.target.closest('[data-g]');
-  if (g) gridTap(+g.dataset.g, true); else if (s) invSlotTap(+s.dataset.i, true);
+  const s = e.target.closest('[data-i]'), g = e.target.closest('[data-g]'), fs = e.target.closest('[data-f]');
+  if (fs) furnaceTap(+fs.dataset.f, true); else if (g) gridTap(+g.dataset.g, true); else if (s) invSlotTap(+s.dataset.i, true);
 });
 $('#inv').addEventListener('pointermove', e => { const el = $('#cursorItem'); el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px'; });
 $('#inv').addEventListener('pointerdown', e => { const el = $('#cursorItem'); el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px'; });
 $('#inv').addEventListener('click', e => {
   const s = e.target.closest('[data-i]'), c = e.target.closest('[data-c]'), r = e.target.closest('[data-r]'), t = e.target.closest('[data-t]'), g = e.target.closest('[data-g]'), o = e.target.closest('#cout');
+  const fs = e.target.closest('[data-f]'); if (fs) { furnaceTap(+fs.dataset.f, false); return; }
   const ar = e.target.closest('[data-a]');
   if (ar) armorTap(+ar.dataset.a);
   else if (g) gridTap(+g.dataset.g);

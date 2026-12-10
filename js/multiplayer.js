@@ -50,7 +50,7 @@
     startWorld(meta, { edits });
     MP.active = true; MP.code = meta.id;
     document.body.classList.add('online');
-    Net.enter(meta.id, { chunk: onChunk, player: onPlayer, chat: m => addMsg(m.name, m.text), drop: onDrop, hit: onHit, meta: onMeta, ops: onOps });
+    Net.enter(meta.id, { chunk: onChunk, player: onPlayer, chat: onChat, drop: onDrop, hit: onHit, meta: onMeta, ops: onOps, plugins: onPlugins });
     addMsg(null, `Online world “${meta.name}” · address ${Net.fakeIP(meta.id)} · invite code ${meta.id}`);
     if (MP.isOwner() && MP.srv && MP.srv.public) Net.touchServer(meta.id);
   }
@@ -58,7 +58,7 @@
     if (!MP.active) return;
     Net.leave(); MP.active = false; MP.code = null;
     for (const o of others.values()) scene.remove(o.model);
-    others.clear(); netDrops.clear(); MP.srv = null; MP.ops = {}; document.body.classList.remove('online'); closeChat();
+    others.clear(); netDrops.clear(); MP.srv = null; MP.ops = {}; MP.plugins = {}; if (window.SMP) SMP.setEnabled(false); document.body.classList.remove('online'); closeChat();
   };
 
   /* ---------- owner, operators and game mode ---------- */
@@ -89,6 +89,7 @@
     $('#srvAddr').textContent = Net.fakeIP(id); $('#srvCode').textContent = id;
     $('#srvPublic').textContent = m.public ? 'Public' : 'Private';
     $('#srvMode').textContent = m.mode === 'creative' ? 'Creative' : 'Survival';
+    $('#srvSmp').textContent = MP.plugins.smp ? 'Remove' : 'Add';
     const rows = [];
     for (const [uid, o] of others) rows.push({ uid, name: o.name, online: true });
     for (const uid in MP.ops) if (!others.has(uid) && uid !== Net.uid) rows.push({ uid, name: MP.ops[uid], online: false });
@@ -106,6 +107,7 @@
   on('#srvDone', () => { show('pause'); renderPause(); });
   on('#bSrvPublic', () => { const m = MP.srv; Net.setPublic(MP.code, !m.public, { name: m.name, mode: m.mode }).then(() => toast(!m.public ? 'Your server is now listed under Public servers' : 'Your server is private again')).catch(e => toast('Could not change: ' + (e.code || e.message))); });
   on('#bSrvMode', () => { const m = MP.srv; const nm = m.mode === 'creative' ? 'survival' : 'creative'; Net.setDefaultMode(MP.code, nm, m.public).then(() => toast('Default game mode: ' + (nm === 'creative' ? 'Creative' : 'Survival'))).catch(e => toast('Could not change: ' + (e.code || e.message))); });
+  on('#bSrvSmp', () => { const on = !MP.plugins.smp; Net.setPlugin(MP.code, 'smp', on).then(() => toast(on ? 'SMP Pack added to your server' : 'SMP Pack removed')).catch(e => toast('Could not change plugins: ' + (e.code || e.message))); });
   on('#bSrvCopy', () => { const a = Net.fakeIP(MP.code); try { navigator.clipboard.writeText(a).then(() => toast('Address copied'), () => toast('Address: ' + a)); } catch (e) { toast('Address: ' + a); } });
 
   /* ---------- public server list ---------- */
@@ -226,11 +228,11 @@
 
   /* ---------- chat ---------- */
   const log = [];
-  function addMsg(name, text) {
-    log.push({ name, text, t: performance.now() }); if (log.length > 40) log.shift();
+  function addMsg(name, text, cls) {
+    log.push({ name, text, cls, t: performance.now() }); if (log.length > 40) log.shift();
     const el = $('#chatlog'); el.innerHTML = '';
     for (const m of log.slice(-8)) {
-      const d = document.createElement('div'); d.className = 'cm' + (m.name ? '' : ' sys'); d.dataset.t = m.t;
+      const d = document.createElement('div'); d.className = 'cm' + (m.name ? '' : ' sys') + (m.cls ? ' ' + m.cls : ''); d.dataset.t = m.t;
       if (m.name) { const b = document.createElement('b'); b.textContent = m.name + ': '; d.appendChild(b); }
       d.appendChild(document.createTextNode(m.text)); el.appendChild(d);
     }
@@ -247,9 +249,24 @@
   }
   function sendChat() {
     const t = $('#chatIn').value.trim();
-    if (t) Net.sendChat(myName(), t);
     closeChat();
+    if (!t) return;
+    if (t[0] === '/') { // commands are handled by the server's plugins
+      if (window.SMP && SMP.on()) { if (!SMP.command(t)) addMsg(null, 'Unknown command. Type /help to see all commands.', 'err'); }
+      else addMsg(null, 'Commands need the SMP Pack plugin. The server owner can add it in Server settings → Plugins.', 'err');
+      return;
+    }
+    Net.sendChat(myName(), t);
   }
+  MP.say = (text, cls) => addMsg(null, text, cls);
+  MP.openChatWith = function (text) { MP.openChat(); setTimeout(() => { $('#chatIn').value = text; }, 10); };
+  function onChat(m) {
+    addMsg(m.name, m.text);
+    if (window.SMP && m.uid !== Net.uid && m.text === 'was defeated by ' + myName()) SMP.onKill(m.name);
+  }
+  MP.plugins = {};
+  function onPlugins(p) { MP.plugins = p || {}; if (window.SMP) SMP.setEnabled(!!MP.plugins.smp); if (!$('#srv').classList.contains('hidden')) renderSrv(); }
+  MP.myName = myName; MP.others = others;
   $('#chatIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') sendChat(); if (e.key === 'Escape') closeChat(); });
   $('#chatSend').addEventListener('click', sendChat);
   $('#bChat').addEventListener('pointerdown', e => { e.stopPropagation(); MP.openChat(); });

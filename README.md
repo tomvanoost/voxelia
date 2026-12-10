@@ -15,6 +15,28 @@ A 3D block-building sandbox game that runs in the browser. Mine, build, craft an
 - Touch controls (joystick, look, tap to place, hold to break) and mouse and keyboard
 - Online multiplayer with Firebase: host a world, share the invite code, see each other build, and chat
 
+## Furnace
+
+Craft a furnace from 8 cobblestone (3×3, at a Crafting Table) and place it. Right click it: the top slot takes what to smelt or cook (sand, cobblestone, raw meat, logs, ores…), the bottom slot takes fuel (coal, logs, planks, sticks…). One item takes 5 seconds.
+
+## Server plugins
+
+The owner of an online world can add plugins in **Server settings → Plugins**.
+
+**SMP Pack** adds a scoreboard (money, shards, kills, deaths), a hidden spawn island with crate chests and AFK / RTP NPCs, and these chat commands:
+
+| Command | What it does |
+| --- | --- |
+| `/shop` | Buy items with money |
+| `/sell` | Sell items for money |
+| `/afk` | Go to the hidden AFK room: 1 shard every minute |
+| `/shard shop` | Netherite armor and tools, diamonds, crate keys |
+| `/crates` | Open common, rare, epic and legendary crate keys |
+| `/rtp` | Random teleport 20,000–200,000 blocks from spawn |
+| `/spawn` | Back to spawn |
+| `/sethome name`, `/home name`, `/homes`, `/delhome name` | Up to 5 homes |
+| `/bal` | Your money and shards |
+
 ## Install as an app
 
 Open the game in Chrome or Edge and click **Install Voxelia as an app** on the title screen (on iPad: Share → Add to Home Screen). The app opens fullscreen and works offline. In fullscreen the game locks the keyboard, so Ctrl+W can't close it and the mouse stays on the game's screen; hold Esc to leave fullscreen.
@@ -48,6 +70,7 @@ Open the game in Chrome or Edge and click **Install Voxelia as an app** on the t
 | `js/firebase-config.js` | Firebase project settings (public, protected by the database rules) |
 | `js/net.js` | Firebase connection: sign-in, world data, block changes, players, chat |
 | `js/multiplayer.js` | Hosting and joining, other players, chat, invite codes, hits, shared drops |
+| `js/plugin_smp.js` | SMP Pack server plugin |
 | `js/app.js` | Install button, offline cache, fullscreen and keyboard lock, leave-page check |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Web app files: offline cache, app name and icons |
 | `database.rules.json` | Firebase security rules |

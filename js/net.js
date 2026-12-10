@@ -72,6 +72,7 @@
     on(F.onChildRemoved, players, s => { if (s.key !== Net.uid) h.player(s.key, null, 'remove'); });
     subs.push(F.onValue(R(`worlds/${id}/meta`), s => { if (s.exists()) h.meta(s.val()); }));
     subs.push(F.onValue(R(`worlds/${id}/ops`), s => h.ops(s.exists() ? s.val() : {})));
+    subs.push(F.onValue(R(`worlds/${id}/plugins`), s => h.plugins(s.exists() ? s.val() : {})));
     const drops = R(`worlds/${id}/drops`);
     on(F.onChildAdded, drops, s => h.drop(s.key, s.val(), 'add'));
     on(F.onChildRemoved, drops, s => h.drop(s.key, null, 'remove'));
@@ -116,6 +117,10 @@
     try { const r = await F.runTransaction(R(`worlds/${wid}/drops/${key}`), cur => cur === null ? undefined : null); return r.committed; } catch (e) { console.warn('claim', e); return false; }
   };
   Net.removeDrop = function (key) { if (wid) F.remove(R(`worlds/${wid}/drops/${key}`)).catch(() => { }); };
+  // Server plugins (owner only) and each player's plugin data (money, shards, homes...)
+  Net.setPlugin = (id, name, on) => on ? F.set(R(`worlds/${id}/plugins/${name}`), true) : F.remove(R(`worlds/${id}/plugins/${name}`));
+  Net.getPdata = async id => { const s = await F.get(R(`worlds/${id}/pdata/${Net.uid}`)); return s.exists() ? s.val() : null; };
+  Net.setPdata = (id, d) => F.set(R(`worlds/${id}/pdata/${Net.uid}`), d).catch(e => console.warn('pdata', e));
   Net.sendChat = function (name, text) {
     if (!wid) return;
     F.set(F.push(R(`worlds/${wid}/chat`)), { uid: Net.uid, name, text: text.slice(0, 200), t: F.serverTimestamp() }).catch(e => console.warn('chat', e));

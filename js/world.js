@@ -115,6 +115,10 @@ class Terrain {
         }
       }
     }
+    if (this.extra && this.extraBoxes.some(b => X0 + 16 > b[0] && X0 <= b[2] && Z0 + 16 > b[1] && Z0 <= b[3])) for (const p of this.extra) {
+      const lx = p[0] - X0, lz = p[2] - Z0;
+      if (lx >= 0 && lx < 16 && lz >= 0 && lz < 16 && p[1] > 0 && p[1] < CH) data[bidx(lx, p[1], lz)] = p[3];
+    }
     if (cell) for (const p of cell.blocks) {
       const lx = p[0] - X0, lz = p[2] - Z0;
       if (lx >= 0 && lx < 16 && lz >= 0 && lz < 16 && p[1] > 0 && p[1] < CH) data[bidx(lx, p[1], lz)] = p[3];

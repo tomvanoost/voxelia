@@ -198,6 +198,12 @@ T('copper_block', P => { P.noise([196, 108, 70], 0.14); for (let i = 0; i < 16; 
 T('copper_grate', P => { clearTile(P); for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if (x % 5 === 0 || y % 5 === 0 || x === 15 || y === 15) P.set(x, y, shade([190, 104, 66], 0.85 + P.r() * 0.25)); });
 function cage(P, glow) { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const frame = x === 0 || y === 0 || x === 15 || y === 15, bar = x % 3 === 0 || y === 5 || y === 10; let c; if (frame) c = [70, 70, 80]; else if (bar) c = shade([118, 118, 130], 0.9 + P.r() * 0.2); else if (glow && y > 3 && y < 13 && P.r() < 0.7) c = P.r() < 0.5 ? [240, 130, 40] : [255, 196, 80]; else c = [26, 24, 30]; P.set(x, y, c); } }
 T('spawner_on', P => cage(P, true));
+T('furnace_front', P => { cobbleFill(P, [118, 118, 118]); for (let y = 6; y < 13; y++) for (let x = 3; x < 13; x++) P.set(x, y, y === 6 || x === 3 || x === 12 ? [40, 40, 40] : [18, 16, 16]); for (let x = 4; x < 12; x++) P.set(x, 11, [70, 50, 40]); for (let x = 2; x < 14; x++) { P.set(x, 3, [80, 80, 80]); P.set(x, 14, [80, 80, 80]); } });
+T('furnace_side', P => { cobbleFill(P, [118, 118, 118]); for (let x = 0; x < 16; x++) { P.set(x, 0, [80, 80, 80]); P.set(x, 15, [80, 80, 80]); } });
+T('furnace_top', P => { stoneFill(P); for (let i = 0; i < 16; i++) { P.set(i, 0, [86, 86, 86]); P.set(0, i, [86, 86, 86]); P.set(i, 15, [86, 86, 86]); P.set(15, i, [86, 86, 86]); } });
+function crateTile(P, band, top) { planksFill(P, [150, 104, 56]); for (let x = 0; x < 16; x++) for (const y of [0, 15]) P.set(x, y, [70, 48, 26]); for (let y = 0; y < 16; y++) for (const x of [0, 15]) P.set(x, y, [70, 48, 26]); if (!top) { for (let x = 1; x < 15; x++) { P.set(x, 5, shade(band, 0.8)); P.set(x, 6, band); P.set(x, 7, shade(band, 1.2)); } for (let y = 5; y < 10; y++) for (let x = 7; x < 9; x++) P.set(x, y, [230, 210, 120]); P.set(7, 9, [60, 50, 30]); } else { for (let i = 1; i < 15; i++) { P.set(i, i, shade(band, 1.1)); P.set(15 - i, i, shade(band, 1.1)); } } }
+const CRATE_COL = { common: [170, 170, 170], rare: [70, 130, 230], epic: [170, 70, 220], legendary: [240, 180, 40] };
+for (const k in CRATE_COL) { T('crate_' + k, P => crateTile(P, CRATE_COL[k], false)); T('crate_top_' + k, P => crateTile(P, CRATE_COL[k], true)); }
 T('spawner_off', P => cage(P, false));
 // cracks (10 stages, cumulative)
 (function () {
@@ -235,7 +241,7 @@ const ART = {
 };
 function clearTile(P) { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) P.set(x, y, [0, 0, 0], 0); }
 function artTile(name, art, pal) { T(name, P => { clearTile(P); pixelArt(P, ART[art], pal); }); }
-const MATS = { wood: [150, 116, 68], stone: [130, 130, 130], iron: [222, 222, 222], gold: [246, 210, 60], diamond: [90, 224, 214] };
+const MATS = { wood: [150, 116, 68], stone: [130, 130, 130], iron: [222, 222, 222], gold: [246, 210, 60], diamond: [90, 224, 214], netherite: [92, 80, 92] };
 for (const m in MATS) for (const t of ['pick', 'axe', 'shovel', 'sword']) artTile(m + '_' + t, t, toolPal(MATS[m]));
 artTile('stick', 'stick', PAL_WOOD);
 artTile('apple', 'apple', { r: [214, 30, 36], R: [140, 16, 22], w: [255, 170, 170], g: [70, 150, 40], b: [90, 60, 30] });
@@ -260,6 +266,7 @@ artTile('heavy_core', 'core', { M: [40, 40, 46], m: [86, 86, 96], l: [130, 130, 
 artTile('emerald', 'gem', { l: [190, 255, 200], m: [40, 200, 90], M: [10, 110, 50] });
 artTile('mace', 'mace', { M: [56, 56, 64], m: [110, 110, 122], l: [170, 170, 184], s: [210, 210, 222], h: [168, 150, 214], H: [110, 96, 160] });
 for (const a of ['helmet', 'chest', 'legs', 'boots']) artTile('iron_' + a, a, { M: [110, 110, 116], m: [200, 200, 206], l: [244, 244, 250] });
+for (const a of ['helmet', 'chest', 'legs', 'boots']) artTile('netherite_' + a, a, { M: [34, 28, 34], m: [84, 72, 84], l: [140, 124, 136] });
 artTile('bread', 'bread', { b: [160, 110, 50], l: [214, 170, 90], B: [110, 74, 30] });
 
 /* ================= BLOCK & ITEM REGISTRY ================= */
@@ -336,18 +343,26 @@ defBlock(75, 'copper_grate', 'Copper Grate', { opaque: false, cutout: true, hard
 defBlock(76, 'trial_spawner', 'Trial Spawner', { hardness: -1, tex: 'spawner_on', drop: 0 });
 defBlock(77, 'trial_spawner_off', 'Trial Spawner (resting)', { hardness: -1, tex: 'spawner_off', drop: 0, creative: false });
 const isTorch = id => id === 58 || (id >= 68 && id <= 71);
+// furnace: 78..81 = front facing +z, -x, -z, +x
+const FURNACE_FRONT = [4, 1, 5, 0];
+for (let i = 0; i < 4; i++) defBlock(78 + i, 'furnace' + i, 'Furnace', { tex: { top: 'furnace_top', bottom: 'furnace_top', side: 'furnace_side' }, hardness: 3.5, tool: 'pick', tier: 1, drop: 78, creative: i === 0 });
+const isFurnace = id => id >= 78 && id <= 81;
+// crate chests at the SMP Pack spawn (cannot be broken)
+const CRATES = ['common', 'rare', 'epic', 'legendary'];
+CRATES.forEach((k, i) => defBlock(82 + i, 'crate_' + k, k[0].toUpperCase() + k.slice(1) + ' Crate', { tex: { top: 'crate_top_' + k, bottom: 'oak_planks', side: 'crate_' + k }, hardness: -1, drop: 0, creative: false }));
 // flowing water: 60..66 = level 1..7 (each step smaller), 67 = falling water
 for (let L = 1; L <= 7; L++) defBlock(59 + L, 'water' + L, 'Flowing Water', { solid: false, opaque: false, liquid: true, hardness: -1, creative: false, tex: 'water', drop: 0 });
 defBlock(67, 'water_fall', 'Falling Water', { solid: false, opaque: false, liquid: true, hardness: -1, creative: false, tex: 'water', drop: 0 });
 const liqLevel = id => (id === 11 || id === 67) ? 0 : id - 59;
 const liqH = id => (id === 11 || id === 67) ? 0.875 : (8 - liqLevel(id)) / 8 * 0.875;
-// resolve face tiles [+x,-x,+y,-y,+z,-z]
+// resolve face tiles (furnace fronts patched after) [+x,-x,+y,-y,+z,-z]
 for (const d of BLOCKS) {
   if (!d) continue;
   const t = d.tex;
   if (typeof t === 'string') { const i = TEX[t] !== undefined ? TEX[t] : 0; d.faces = [i, i, i, i, i, i]; }
   else { const s = TEX[t.side], tp = TEX[t.top], bt = TEX[t.bottom]; d.faces = [s, s, tp, bt, s, s]; }
 }
+for (let i = 0; i < 4; i++) BLOCKS[78 + i].faces[FURNACE_FRONT[i]] = TEX.furnace_front;
 const OPQ = new Uint8Array(256), SOLID = new Uint8Array(256), CUT = new Uint8Array(256), LIQ = new Uint8Array(256);
 for (const d of BLOCKS) if (d) { OPQ[d.id] = d.opaque && d.shape === 'cube' ? 1 : 0; SOLID[d.id] = d.solid ? 1 : 0; CUT[d.id] = d.cutout ? 1 : 0; LIQ[d.id] = d.liquid ? 1 : 0; }
 const REPLACEABLE = id => id === 0 || LIQ[id] === 1 || id === 32 || id === 41;
@@ -382,7 +397,9 @@ defItem(143, 'iron_helmet', 'Iron Helmet', 'iron_helmet', { stack: 1, armor: 0, 
 defItem(144, 'iron_chest', 'Iron Chestplate', 'iron_chest', { stack: 1, armor: 1, pts: 6 });
 defItem(145, 'iron_legs', 'Iron Leggings', 'iron_legs', { stack: 1, armor: 2, pts: 5 });
 defItem(146, 'iron_boots', 'Iron Boots', 'iron_boots', { stack: 1, armor: 3, pts: 2 });
-const TOOL_TIERS = { wood: [1, 2, 4], stone: [2, 4, 5], iron: [3, 6, 6], gold: [1, 10, 4], diamond: [4, 8, 7] }; // tier, speed, damage
+['pick', 'axe', 'shovel', 'sword'].forEach((t, i) => { const [tier, speed, dmg] = [5, 9, 8]; defItem(147 + i, 'netherite_' + t, 'Netherite ' + { pick: 'Pickaxe', axe: 'Axe', shovel: 'Shovel', sword: 'Sword' }[t], 'netherite_' + t, { stack: 1, tool: t, tier, speed, cd: { pick: 0.85, axe: 1.0, shovel: 0.9, sword: 0.6 }[t], damage: t === 'sword' ? dmg : t === 'axe' ? dmg - 1 : Math.max(2, dmg - 3) }); });
+[['helmet', 'Helmet', 3], ['chest', 'Chestplate', 8], ['legs', 'Leggings', 6], ['boots', 'Boots', 3]].forEach(([a, l, pts], i) => defItem(151 + i, 'netherite_' + a, 'Netherite ' + l, 'netherite_' + a, { stack: 1, armor: i, pts }));
+const TOOL_TIERS = { wood: [1, 2, 4], stone: [2, 4, 5], iron: [3, 6, 6], gold: [1, 10, 4], diamond: [4, 8, 7], netherite: [5, 9, 8] }; // tier, speed, damage
 let tid = 110;
 for (const m of ['wood', 'stone', 'iron', 'gold', 'diamond']) for (const t of ['pick', 'axe', 'shovel', 'sword']) {
   const [tier, speed, dmg] = TOOL_TIERS[m];
@@ -419,13 +436,9 @@ R(40, 1, ['PPP', 'SSS', 'PPP'], { P: 'planks', S: I('stick') });
 R(42, 1, ['III', 'III', 'III'], { I: I('iron_ingot') });
 R(43, 1, ['III', 'III', 'III'], { I: I('gold_ingot') });
 R(44, 1, ['III', 'III', 'III'], { I: I('diamond') });
-RS(10, 4, [5, 5, 5, 5, I('coal')], 'smelt');
-RS(3, 4, [4, 4, 4, 4, I('coal')], 'smelt');
 RS(24, 2, [2, 2, 2, 2, I('coal')], 'fire');
-RS(I('cooked_chop'), 2, [I('raw_chop'), I('raw_chop'), I('coal')], 'cook');
-RS(I('steak'), 2, [I('raw_beef'), I('raw_beef'), I('coal')], 'cook');
-RS(I('cooked_mutton'), 2, [I('raw_mutton'), I('raw_mutton'), I('coal')], 'cook');
 R(26, 1, ['SS', 'SS'], { S: I('string') });
+R(78, 1, ['CCC', 'C C', 'CCC'], { C: 4 });
 R(58, 4, ['C', 'S'], { C: I('coal'), S: I('stick') });
 R(72, 1, [' T ', 'TGT', ' T '], { T: 58, G: 10 });
 RS(I('mace'), 1, [I('heavy_core'), I('breeze_rod')]);
@@ -434,6 +447,9 @@ R(I('iron_chest'), 1, ['I I', 'III', 'III'], { I: I('iron_ingot') });
 R(I('iron_legs'), 1, ['III', 'I I', 'I I'], { I: I('iron_ingot') });
 R(I('iron_boots'), 1, ['I I', 'I I'], { I: I('iron_ingot') });
 RS(27, 1, [26, 33]); RS(29, 1, [26, 34]); RS(28, 1, [26, 56]);
+// furnace smelting: input -> output, and how many seconds each fuel burns (one item takes 5 s)
+const SMELT = { 5: 10, 4: 3, 106: 107, 131: 132, 133: 134, 7: 101, 19: 101, 21: 101, 14: 102, 15: 103, 23: 31, 3: 37 };
+const FUEL = { 101: 40, 7: 7.5, 19: 7.5, 21: 7.5, 8: 7.5, 38: 7.5, 39: 7.5, 100: 2.5, 25: 7.5, 40: 7.5, 110: 5, 111: 5, 112: 5, 113: 5, 139: 60 };
 for (const r of RECIPES) {
   const need = new Map();
   if (r.shape) { for (const row of r.shape) for (const ch of row) if (ch !== ' ') need.set(r.key[ch], (need.get(r.key[ch]) || 0) + 1); r.h = r.shape.length; r.w = r.shape[0].length; }

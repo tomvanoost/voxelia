@@ -88,6 +88,12 @@ body.online:not(.touch) #bChat{display:grid}
 #chatlog{position:absolute;left:10px;top:calc(max(10px,env(safe-area-inset-top)) + 36px);width:min(440px,70vw);display:flex;flex-direction:column;gap:2px;pointer-events:none}
 .cm{background:rgba(0,0,0,.5);padding:3px 8px;font-size:15px;text-shadow:1px 1px 0 #000;overflow-wrap:anywhere;transition:opacity .6s}
 .cm.sys{color:#ffe066}
+.cm.err{color:#ff6b6b}
+.cm.good{color:#7cf27c}
+#scoreboard{position:absolute;right:max(10px,env(safe-area-inset-right));top:calc(max(10px,env(safe-area-inset-top)) + 64px);min-width:170px;background:rgba(0,0,0,.5);padding:8px 12px;font-size:15px;text-shadow:1px 1px 0 #000}
+#scoreboard h5{margin:0 0 4px;text-align:center;font:700 18px var(--font);color:#ffcc33}
+#scoreboard div{display:flex;justify-content:space-between;gap:14px}
+#scoreboard small{display:block;text-align:center;margin-top:4px;color:#aaa}
 .cm.old{opacity:0}
 body.chatting .cm.old{opacity:1}
 #chatbar{position:absolute;left:10px;right:10px;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 70px);display:grid;grid-template-columns:1fr auto;gap:8px;pointer-events:auto;max-width:640px}
@@ -138,6 +144,14 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .rec small img{width:16px;height:16px;vertical-align:-3px;image-rendering:pixelated;margin-right:2px}
 .slot.sm{width:44px;height:44px;cursor:inherit}
 #invHint{font-size:14px;margin:0;max-width:432px}
+.fwrap{display:flex;align-items:center;gap:18px;margin:8px 0}
+.fcol{display:flex;flex-direction:column;align-items:center;gap:6px}
+.flame{width:16px;height:22px;background:#8b8b8b;position:relative;clip-path:polygon(50% 0,100% 60%,80% 100%,20% 100%,0 60%)}
+.flame i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(#ffe066,#f08a24)}
+.farrow{width:46px;height:20px;background:#8b8b8b;position:relative;clip-path:polygon(0 30%,60% 30%,60% 0,100% 50%,60% 100%,60% 70%,0 70%)}
+.farrow i{position:absolute;left:0;top:0;bottom:0;background:#fff}
+.fhelp{font-size:14px;max-width:340px;margin:0}
+#furnacePanel{min-width:260px}
 #craft{min-width:260px}
 #cursorItem{position:fixed;z-index:30;width:40px;height:40px;transform:translate(-50%,-50%);pointer-events:none;left:-100px;top:-100px}
 #cursorItem img{width:40px;height:40px;image-rendering:pixelated;filter:drop-shadow(2px 3px 0 rgba(0,0,0,.45))}
@@ -152,5 +166,14 @@ input[type=range]{width:100%;accent-color:var(--accent);height:32px}
 .rec em{font-style:normal;font-weight:400;color:#8a2a1a;font-size:13px}
 @media (max-width:480px){.cwrap .grid{grid-template-columns:repeat(3,48px)!important}.cwrap .grid .slot{width:48px;height:48px}}
 .sep{height:6px}
+#pmenu{background:rgba(0,0,0,.55)}
+#pmGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:6px;max-height:58vh;overflow:auto;touch-action:pan-y}
+.pmi{display:flex;flex-direction:column;align-items:center;gap:4px;background:#b4b4b4;border:2px solid;border-color:#fff #555 #555 #fff;padding:8px 6px;font:14px var(--font);color:#222;cursor:pointer;min-height:44px;text-align:center}
+.pmi img{width:36px;height:36px;image-rendering:pixelated}
+.pmi .glyph{font:700 18px var(--font);height:36px;display:grid;place-items:center;text-shadow:1px 1px 0 #000}
+.pmi small{color:#145214;font-weight:600}
+.pmi.dim{opacity:.5}
+#pmSub{margin:0;font-size:15px}
+#pmExtra:empty{display:none}
 #death{background:rgba(120,0,0,.55)}
 #death h2{font-size:44px}

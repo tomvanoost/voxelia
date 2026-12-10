@@ -14,7 +14,7 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=765550e2">
+<link rel="stylesheet" href="style.css?v=b9baac79">
 </head>
 <body>
 <canvas id="c"></canvas>
@@ -84,6 +84,7 @@
   <div id="coords" style="display:none"></div>
   <div id="msg"></div>
   <div id="chatlog"></div>
+  <div id="scoreboard" class="hidden"></div>
   <div id="chatbar" class="hidden"><input type="text" id="chatIn" maxlength="200" placeholder="Say something…" autocomplete="off"><button class="btn" id="chatSend">Send</button></div>
   <div id="lockHint" class="hidden"><b>Click to play</b><small></small></div>
   <div id="joyBase"><div id="joyKnob"></div></div>
@@ -125,6 +126,8 @@
     <div class="set"><span><b id="srvName"></b><br><small>Address <b id="srvAddr"></b> · code <b id="srvCode"></b></small></span><button class="btn" id="bSrvCopy">Copy address</button></div>
     <div class="set"><span>Visibility<br><small>Public servers appear in everyone's server list</small></span><button class="btn" id="bSrvPublic"><span id="srvPublic"></span></button></div>
     <div class="set"><span>Game mode for players<br><small>Operators and you can still switch</small></span><button class="btn" id="bSrvMode"><span id="srvMode"></span></button></div>
+    <div class="f"><b>Plugins</b></div>
+    <div class="set"><span><b>SMP Pack</b><br><small>Scoreboard, money, /shop, /sell, /afk shards, shard shop, crates, a hidden spawn with NPCs, /rtp and homes</small></span><button class="btn" id="bSrvSmp"><span id="srvSmp">Add</span></button></div>
     <div class="f"><b>Players and operators</b></div>
     <div id="srvPlayers" class="slist"></div>
     <button class="btn" id="srvDone">Done</button>
@@ -146,8 +149,27 @@
         <div class="grid" id="ihot"></div>
         <p id="invHint"></p>
       </div>
+      <div id="furnacePanel" style="display:none">
+        <h4>Smelting</h4>
+        <div class="fwrap">
+          <div class="fcol"><button class="slot" id="f_in" data-f="0"></button><div class="flame"><i id="f_flame"></i></div><button class="slot" id="f_fuel" data-f="1"></button></div>
+          <div class="farrow"><i id="f_arrow"></i></div>
+          <button class="slot out" id="f_out" data-f="2"></button>
+        </div>
+        <p class="fhelp">Top slot: what to smelt or cook (sand, cobblestone, raw meat, logs, ores…). Bottom slot: fuel (coal, logs, planks, sticks…). One item takes 5 seconds.</p>
+      </div>
       <div id="craft"><h4 id="craftHdr">Crafting</h4><div class="cwrap"><div id="cg" class="grid"></div><span class="arrow" aria-hidden="true"></span><button class="slot out" id="cout" aria-label="Crafting result"></button></div><h4>Recipe book</h4><div id="recipes"></div></div>
     </div>
+  </div>
+</div>
+
+<!-- PLUGIN MENUS (shop, sell, crates...) -->
+<div id="pmenu" class="screen hidden">
+  <div class="ibox">
+    <div class="ihead"><h3 id="pmTitle"></h3><button class="btn" id="pmClose">Close</button></div>
+    <p id="pmSub"></p>
+    <div id="pmGrid"></div>
+    <div id="pmExtra"></div>
   </div>
 </div>
 
@@ -157,13 +179,14 @@
 
 <script src="js/three.min.js?v=f033834f"></script>
 <script>document.body.classList.toggle('touch', ('ontouchstart' in window) || navigator.maxTouchPoints > 0);</script>
-<script src="js/core.js?v=e64d5a7b"></script>
-<script src="js/world.js?v=18c5cbb0"></script>
+<script src="js/core.js?v=324c4883"></script>
+<script src="js/world.js?v=a1465f64"></script>
 <script src="js/entities.js?v=7813933e"></script>
-<script src="js/game.js?v=de94b2ce"></script>
+<script src="js/game.js?v=997d88ca"></script>
 <script src="js/firebase-config.js?v=29081b1b"></script>
-<script src="js/net.js?v=880ab927"></script>
-<script src="js/multiplayer.js?v=1d9de868"></script>
+<script src="js/net.js?v=f11e1b18"></script>
+<script src="js/multiplayer.js?v=fd20b269"></script>
+<script src="js/plugin_smp.js?v=a3bac76f"></script>
 <script src="js/app.js?v=b66580e0"></script>
 </body>
 </html>

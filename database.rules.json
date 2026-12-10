@@ -72,6 +72,58 @@
             ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 16"
           }
         },
+        "plugins": {
+          "$name": {
+            ".write": "auth != null && root.child('worlds').child($worldId).child('meta').child('owner').val() === auth.uid",
+            ".validate": "newData.isBoolean() && $name.matches(/^[a-z0-9_]{1,20}$/)"
+          }
+        },
+        "pdata": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['money', 'shards', 'kills', 'deaths'])",
+            "name": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            },
+            "money": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "shards": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "kills": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "deaths": {
+              ".validate": "newData.isNumber() && newData.val() >= 0"
+            },
+            "keys": {
+              "$k": {
+                ".validate": "$k.matches(/^(common|rare|epic|legendary)$/) && newData.isNumber() && newData.val() >= 0"
+              }
+            },
+            "homes": {
+              "$h": {
+                ".validate": "$h.matches(/^[a-zA-Z0-9_-]{1,16}$/) && newData.hasChildren(['x', 'y', 'z'])",
+                "x": {
+                  ".validate": "newData.isNumber()"
+                },
+                "y": {
+                  ".validate": "newData.isNumber()"
+                },
+                "z": {
+                  ".validate": "newData.isNumber()"
+                },
+                "$other": {
+                  ".validate": false
+                }
+              }
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
         "edits": {
           "$chunk": {
             ".validate": "$chunk.matches(/^-?[0-9]{1,6},-?[0-9]{1,6}$/)",
