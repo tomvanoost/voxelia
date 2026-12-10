@@ -9,6 +9,10 @@
   let data = null, saveT = null, afkT = 0, npcs = [], labels = [], scoreT = 0;
 
   SMP.on = () => SMP.enabled && window.MP && MP.active;
+  // Protected areas: the spawn island and the AFK room. Only the owner and operators can build there, and there's no PvP.
+  SMP.protectedAt = (x, y, z) => SMP.on() && ((Math.abs(x - SP.x) <= 20 && Math.abs(z - SP.z) <= 20 && y > SP.y - 16) || (Math.abs(x - AF.x) <= 7 && Math.abs(z - AF.z) <= 7 && y > AF.y - 4));
+  SMP.canBuild = (x, y, z) => !SMP.protectedAt(x, y, z) || MP.canChangeMode();
+  SMP.noPvP = (a, b) => SMP.protectedAt(a.x, a.y, a.z) || (b && SMP.protectedAt(b.x, b.y, b.z));
   SMP.spawnPos = () => [SP.x + 0.5, SP.y + 1, SP.z + 5.5];
   const say = (t, cls) => MP.say(t, cls);
   const money = n => '$' + Math.floor(n).toLocaleString('en-US');

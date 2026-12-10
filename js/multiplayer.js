@@ -193,6 +193,7 @@
     if (!h || G.state !== 'play' || G.player.dead) return;
     const now = performance.now(); if (now - lastHit < 450) return; lastHit = now;
     const from = [...others.entries()].find(([u]) => u === h.from);
+    if (window.SMP && SMP.noPvP(G.player.pos)) return; // safe zone
     if (G.meta.mode === 'survival') hurtPlayer(h.dmg, { x: h.kx, z: h.kz });
     else { G.player.vel.x += h.kx * 7; G.player.vel.z += h.kz * 7; }
     if (G.player.dead && from) Net.sendChat(myName(), `was defeated by ${from[1].name}`);

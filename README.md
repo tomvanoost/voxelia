@@ -23,7 +23,7 @@ Craft a furnace from 8 cobblestone (3×3, at a Crafting Table) and place it. Rig
 
 The owner of an online world can add plugins in **Server settings → Plugins**.
 
-**SMP Pack** adds a scoreboard (money, shards, kills, deaths), a hidden spawn island with crate chests and AFK / RTP NPCs, and these chat commands:
+**SMP Pack** protects its spawn island and AFK room (only the owner and operators can build there, no PvP, no monsters) and adds a scoreboard (money, shards, kills, deaths), a hidden spawn island with crate chests and AFK / RTP NPCs, and these chat commands:
 
 | Command | What it does |
 | --- | --- |

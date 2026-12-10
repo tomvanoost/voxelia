@@ -349,6 +349,7 @@ function trySpawnGloom() {
   if (!W.chunkAt(x, z)) return;
   const y = W.hmAt(x, z); const id = W.get(x, y, z);
   if (!SOLID[id] || CUT[id] || LIQ[id]) return;
+  if (window.SMP && SMP.protectedAt(x, y, z)) return;
   const rr = Math.random(); spawnMob(rr < 0.4 ? 'gloom' : rr < 0.7 ? 'skeleton' : 'spider', x + 0.5, y + 1, z + 0.5);
 }
 /* ---------- projectiles fired by creatures ---------- */
@@ -547,6 +548,7 @@ function interact(dt) {
     if (window.SMP && SMP.targetNPC) { breaking = null; }
     else if (targetPlayer) { if (attackCharge() >= 1) attackPlayer(targetPlayer); breaking = null; }
     else if (targetMob) { if (attackCharge() >= 1) attackMob(targetMob); breaking = null; }
+    else if (target && window.SMP && !SMP.canBuild(target.x, target.y, target.z)) { breaking = null; if (!G.protMsgT || performance.now() - G.protMsgT > 2000) { G.protMsgT = performance.now(); toast('This area is protected'); } }
     else if (target) {
       if (creative) { if (breakCD <= 0) { breakBlock(target); breakCD = 0.24; } breaking = null; }
       else if (breakCD <= 0) {
@@ -566,7 +568,8 @@ function attackCooldown() { const h = held(); const it = h && ITEMS[h.id]; retur
 function attackCharge() { return Math.min(1, (performance.now() - lastAttack) / 1000 / attackCooldown()); }
 function W_ID(m) { const id = G.world.get(Math.floor(m.pos.x), Math.floor(m.pos.y - 0.5), Math.floor(m.pos.z)); return id || 3; }
 function attackPlayer(tp) {
-  const P = G.player; const h = held(); const it = h && ITEMS[h.id];
+  const P = G.player;
+  if (window.SMP && SMP.noPvP(P.pos, MP.others.get(tp.uid) && MP.others.get(tp.uid).pos)) { toast('PvP is off in this area'); return; } const h = held(); const it = h && ITEMS[h.id];
   const c = attackCharge(); lastAttack = performance.now(); P.swing = 1;
   let dmg = (it && it.damage ? it.damage : 1) * (0.2 + 0.8 * c * c);
   if (it && it.tool === 'mace' && P.fallStart !== null && !P.onGround) {
@@ -595,6 +598,7 @@ function attackMob(m) {
 }
 function breakBlock(t) {
   const W = G.world, creative = G.meta.mode === 'creative';
+  if (window.SMP && !SMP.canBuild(t.x, t.y, t.z)) { toast('This area is protected'); return; }
   const id = W.get(t.x, t.y, t.z); if (!id || BLOCKS[id].hardness < 0) return;
   const harvest = canHarvest(id);
   W.set(t.x, t.y, t.z, 0); burst(id, t.x, t.y, t.z); sfx('dig'); G.player.swing = 1;
@@ -620,6 +624,7 @@ function useAction() {
   if (window.SMP && SMP.use(target)) return;
   if (target && target.id === 25 && !(P.sneak)) { openInv(true); return; }
   if (target && isFurnace(target.id) && !P.sneak) { const k = target.x + ',' + target.y + ',' + target.z; furnaceAt(k); openInv(false, k); return; }
+  if (h && target && (isBlockItem(h.id) || h.id === 130 || h.id === 135 || h.id === 136) && window.SMP && !SMP.canBuild(target.x + target.n[0], target.y + target.n[1], target.z + target.n[2])) { toast('This area is protected'); return; }
   if (h && h.id === 135) {
     const wh = W.raycast(eyePos(), lookDir(), 5, true);
     if (wh && wh.id === 11) { W.set(wh.x, wh.y, wh.z, 0); if (!creative) { if (h.n > 1) { h.n--; if (addItem(136, 1)) spawnDrop(136, 1, P.pos.x, P.pos.y + 1, P.pos.z); } else G.inv[G.sel] = { id: 136, n: 1 }; updateHotbar(); } sfx('pop'); P.swing = 1; }
