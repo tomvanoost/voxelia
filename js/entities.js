@@ -29,6 +29,7 @@ class World {
     if (EMIT[old] || EMIT[id]) { if (y > c.maxY) c.maxY = y; c.computeEmitters(); for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const n = this.chunks.get(ckey(cx + dx, cz + dz)); if (n) n.dirty = true; } }
     if (id === 76 || id === 77) this.spawners.set(x + ',' + y + ',' + z, { x, y, z }); else if (old === 76 || old === 77) this.spawners.delete(x + ',' + y + ',' + z);
     const k = ckey(cx, cz); let e = this.edits.get(k); if (!e) { e = new Map(); this.edits.set(k, e); } e.set(i, id);
+    if (this.capture && this.onEdit) this.onEdit(cx, cz, i, id);
     c.updateHM(lx, lz); if (y > c.maxY) c.maxY = y;
     c.dirty = true;
     const mark = (dx, dz) => { const n = this.chunks.get(ckey(cx + dx, cz + dz)); if (n) n.dirty = true; };

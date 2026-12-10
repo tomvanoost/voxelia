@@ -202,7 +202,8 @@ function findSpawn(terrain) {
   }
   return [0.5, 0.5];
 }
-function startWorld(meta) {
+function startWorld(meta, opts) {
+  opts = opts || {};
   audioInit();
   if (G.world) teardown();
   G.meta = meta; meta.last = Date.now(); saveWorldList(meta);
@@ -212,7 +213,7 @@ function startWorld(meta) {
   G.armor = [null, null, null, null]; G.spawnerState = {}; for (const p of G.projectiles || []) scene.remove(p.mesh); G.projectiles = [];
   const P = G.player;
   if (sv) {
-    for (const k in sv.edits || {}) { const arr = sv.edits[k]; const m = new Map(); for (let i = 0; i < arr.length; i += 2) m.set(arr[i], arr[i + 1]); G.world.edits.set(k, m); }
+    if (!meta.online) for (const k in sv.edits || {}) { const arr = sv.edits[k]; const m = new Map(); for (let i = 0; i < arr.length; i += 2) m.set(arr[i], arr[i + 1]); G.world.edits.set(k, m); }
     const p = sv.p; P.pos.set(p.x, p.y, p.z); P.yaw = p.yaw; P.pitch = p.pitch; P.health = p.hp; P.food = p.food; P.flying = !!p.fly; P.spawn = p.spawn;
     G.inv = (sv.inv || []).concat(new Array(36).fill(null)).slice(0, 36); G.sel = sv.sel || 0; G.time = sv.time || 0.03;
     G.armor = (sv.armor || [null, null, null, null]).slice(0, 4); G.spawnerState = sv.spawners || {};
@@ -221,11 +222,14 @@ function startWorld(meta) {
     const [sx, sz] = findSpawn(G.world.terrain); P.pos.set(sx, 100, sz); P.needsY = true;
     if (meta.mode === 'creative') { [1, 4, 8, 7, 10, 24, 37, 9, 33].forEach((id, i) => G.inv[i] = { id, n: 1 }); }
   }
+  if (opts.edits) for (const k in opts.edits) { const m = new Map(); const e = opts.edits[k]; for (const i in e) m.set(+i, e[i]); G.world.edits.set(k, m); }
   if (meta.mode === 'creative') P.health = 20;
+  G.world.onEdit = (cx, cz, i, id) => { if (window.MP) MP.edit(cx, cz, i, id); };
   G.state = 'loading'; G.paused = false; G.invOpen = false;
   show('loading'); $('#loadbar').style.width = '0%';
 }
 function teardown() {
+  if (window.MP) MP.leave();
   for (const p of G.projectiles) scene.remove(p.mesh); G.projectiles = [];
   for (const c of [...G.world.chunks.values()]) G.world.unload(c);
   for (const m of G.mobs) scene.remove(m.model); for (const d of G.drops) scene.remove(d.mesh);
@@ -234,7 +238,7 @@ function teardown() {
 function saveWorld() {
   if (!G.world || G.state !== 'play') return true;
   const P = G.player; const edits = {};
-  for (const [k, m] of G.world.edits) { const a = []; for (const [i, id] of m) a.push(i, id); edits[k] = a; }
+  if (!G.meta.online) for (const [k, m] of G.world.edits) { const a = []; for (const [i, id] of m) a.push(i, id); edits[k] = a; }
   const ok = Store.set('voxelia_w_' + G.meta.id, { p: { x: P.pos.x, y: P.pos.y, z: P.pos.z, yaw: P.yaw, pitch: P.pitch, hp: P.health, food: P.food, fly: P.flying, spawn: P.spawn }, inv: G.inv, sel: G.sel, time: G.time, armor: G.armor, spawners: G.spawnerState, edits });
   G.meta.last = Date.now(); saveWorldList(G.meta);
   if (!ok) toast('Could not save — browser storage is full or blocked');
@@ -318,6 +322,7 @@ function update(dt) {
   G.projectiles = G.projectiles.filter(p => !p.dead);
   spawnerTick(dt);
   G.saveT += dt; if (G.saveT > 25) { G.saveT = 0; saveWorld(); }
+  if (window.MP) MP.update(dt);
 }
 
 function spawnMob(type, x, y, z) { const m = new Mob(type, x, y, z); G.mobs.push(m); scene.add(m.model); return m; }
@@ -649,6 +654,7 @@ function render(dt) {
     const l = envLight(G.world, P.pos.x, P.pos.y + 1, P.pos.z, 0.14);
     playerModel.traverse(o => { if (o.material) for (const m of o.material) m.color.setRGB(l, P.hurtT > 0 ? l * 0.45 : l, P.hurtT > 0 ? l * 0.45 : l); });
   }
+  if (window.MP) MP.render(dt);
   renderer.render(scene, camera);
   // first-person arm
   if (G.camMode === 0 && !P.dead) {
@@ -667,7 +673,7 @@ function render(dt) {
 }
 
 /* ================= UI ================= */
-const screens = ['title', 'create', 'loading', 'hud', 'pause', 'inv', 'death', 'confirm'];
+const screens = ['title', 'create', 'loading', 'hud', 'pause', 'inv', 'death', 'confirm', 'mp'];
 function show(name) {
   for (const s of screens) $('#' + s).classList.toggle('hidden', !(s === name || (s === 'hud' && ['pause', 'inv', 'death'].includes(name))));
   $('#hud').classList.toggle('dim', name !== 'hud');
@@ -829,7 +835,7 @@ function renderWorldList() {
   const l = worldList(); const el = $('#worlds');
   if (!l.length) { el.innerHTML = '<p class="empty">No worlds yet. Create one to start playing.</p>'; return; }
   el.innerHTML = l.map(w => `<div class="wrow"><button class="btn wplay" data-id="${w.id}"><b></b><small></small></button><button class="btn del" data-del="${w.id}" aria-label="Delete world">✕</button></div>`).join('');
-  el.querySelectorAll('.wplay').forEach((b, i) => { const w = l[i]; b.querySelector('b').textContent = w.name; b.querySelector('small').textContent = `${w.mode === 'creative' ? 'Creative' : 'Survival'} · ${w.type === 'flat' ? 'Flat' : 'Normal'} · seed ${w.seed}`; });
+  el.querySelectorAll('.wplay').forEach((b, i) => { const w = l[i]; b.querySelector('b').textContent = w.name; b.querySelector('small').textContent = `${w.online ? 'Online · code ' + w.id + ' · ' : ''}${w.mode === 'creative' ? 'Creative' : 'Survival'} · ${w.type === 'flat' ? 'Flat' : 'Normal'}${w.online ? '' : ' · seed ' + w.seed}`; });
 }
 let createOpts = { mode: 'survival', type: 'normal' };
 function setSeg(group, val) { createOpts[group] = val; document.querySelectorAll(`[data-g="${group}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === val)); }
@@ -838,6 +844,7 @@ function createWorld() {
   const st = ($('#wseed').value || '').trim();
   const seed = st ? (/^-?\d+$/.test(st) ? (parseInt(st, 10) | 0) : (hashStr(st) | 0)) : ((Math.random() * 2147483647) | 0);
   const meta = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, mode: createOpts.mode, type: createOpts.type, seed, created: Date.now() };
+  if (createOpts.online && window.MP) { MP.host(meta); return; }
   startWorld(meta);
 }
 let confirmCb = null;
@@ -846,6 +853,7 @@ function ask(text, yesLabel, cb) { $('#confirmText').textContent = text; $('#con
 /* ---------- pause ---------- */
 const CAM_NAMES = ['First person', 'Third person (back)', 'Third person (front)'];
 function renderPause() {
+  if (window.MP) MP.pause();
   $('#camLbl').textContent = CAM_NAMES[G.camMode];
   $('#rdVal').textContent = settings.rd + ' chunks'; $('#rd').value = settings.rd;
   $('#sensVal').textContent = Math.round(settings.sens * 100) + '%'; $('#sens').value = settings.sens;
@@ -958,6 +966,7 @@ window.addEventListener('keydown', e => {
   if (G.state !== 'play') return;
   if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) jumpTap(); }
   if (e.code === 'Escape') { if (G.invOpen) closeInv(); else if (G.paused) resumeGame(); else pauseGame(); }
+  if ((e.code === 'KeyT' || e.code === 'Enter') && window.MP && MP.active && !G.invOpen && !G.paused) { e.preventDefault(); MP.openChat(); return; }
   if (e.code === 'KeyE') { if (G.invOpen) closeInv(); else if (!G.paused) openInv(); }
   if (e.code === 'F5' || e.code === 'KeyV') { e.preventDefault(); cycleCam(); }
   if (/^Digit[1-9]$/.test(e.code)) selectSlot(+e.code.slice(5) - 1);
@@ -971,13 +980,13 @@ window.addEventListener('beforeunload', () => saveWorld());
 // UI buttons
 function on(sel, fn) { const el = $(sel); el.addEventListener('click', e => { sfx('click'); fn(e); }); }
 document.addEventListener('click', audioInit, { once: true });
-on('#bNew', () => { $('#wname').value = 'My World'; $('#wseed').value = ''; setSeg('mode', 'survival'); setSeg('type', 'normal'); show('create'); });
+on('#bNew', () => { createOpts.online = false; $('#createTitle').textContent = 'Create New World'; $('#wname').value = 'My World'; $('#wseed').value = ''; setSeg('mode', 'survival'); setSeg('type', 'normal'); show('create'); });
 on('#bBack', () => show('title'));
 on('#bCreate', createWorld);
 document.querySelectorAll('[data-g]').forEach(b => b.addEventListener('click', () => { sfx('click'); setSeg(b.dataset.g, b.dataset.v); }));
 $('#worlds').addEventListener('click', e => {
   const p = e.target.closest('.wplay'), d = e.target.closest('.del');
-  if (p) { sfx('click'); const w = worldList().find(w => w.id === p.dataset.id); if (w) startWorld(w); }
+  if (p) { sfx('click'); const w = worldList().find(w => w.id === p.dataset.id); if (w) { if (w.online && window.MP) MP.join(w.id); else startWorld(w); } }
   if (d) { sfx('click'); const w = worldList().find(w => w.id === d.dataset.del); if (w) ask(`Delete “${w.name}”? This can't be undone.`, 'Delete', () => { Store.del('voxelia_w_' + w.id); Store.set(WORLDS_KEY, worldList().filter(x => x.id !== w.id)); show('title'); }); }
 });
 on('#confirmYes', () => { const cb = confirmCb; confirmCb = null; cb && cb(); });
@@ -1043,6 +1052,8 @@ function frame() {
     cool.style.display = showC ? '' : 'none'; if (showC) cool.firstChild.style.width = Math.round(ch * 100) + '%';
   } else render(dt);
 }
+function withCapture(fn) { return function (...a) { const W = G.world; if (W) W.capture = true; try { return fn.apply(this, a); } finally { if (W) W.capture = false; } }; }
+breakBlock = withCapture(breakBlock); useAction = withCapture(useAction);
 show('title');
 window.VX = { spawnMob, selectSlot, get target() { return target; }, get held() { return heldMesh; }, get targetMob() { return targetMob; }, get lastAttack() { return lastAttack; }, get press() { return press; }, useAction, attackMob, keys, joy, moveEntity, sweep };
 requestAnimationFrame(frame);

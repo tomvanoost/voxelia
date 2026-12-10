@@ -20,7 +20,7 @@
   <p class="tag">Infinite worlds in your browser</p>
   <div class="panel">
     <div id="worlds"></div>
-    <button class="btn" id="bNew">Create New World</button>
+    <div class="row2"><button class="btn" id="bNew">Create New World</button><button class="btn" id="bMP">Multiplayer</button></div>
   </div>
   <p class="foot">Worlds save in this browser. Touch: left thumb moves, right thumb looks · tap to place, hold to break.<br>Desktop: WASD, mouse, Space, Shift, E, 1–9, V for camera.</p>
 </div>
@@ -28,7 +28,7 @@
 <!-- CREATE -->
 <div id="create" class="screen dirt hidden">
   <div class="panel">
-    <h2>Create New World</h2>
+    <h2 id="createTitle">Create New World</h2>
     <label class="f">World name<input type="text" id="wname" maxlength="32" value="My World"></label>
     <div class="f"><b>Game mode</b></div>
     <div class="seg">
@@ -42,6 +42,20 @@
     </div>
     <label class="f">Seed (optional)<input type="text" id="wseed" maxlength="40" placeholder="Leave blank for random"></label>
     <div class="row2"><button class="btn" id="bBack">Back</button><button class="btn" id="bCreate">Create World</button></div>
+  </div>
+</div>
+
+<!-- MULTIPLAYER -->
+<div id="mp" class="screen dirt hidden">
+  <div class="panel">
+    <h2>Multiplayer</h2>
+    <label class="f">Your name<input type="text" id="mpName" maxlength="16"></label>
+    <div class="f"><b>Join a friend's world</b></div>
+    <div class="joinrow"><input type="text" id="mpCode" maxlength="24" placeholder="Invite code" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn" id="mpJoin">Join</button></div>
+    <div class="f"><b>Host your own world</b></div>
+    <button class="btn" id="mpHost">Create Online World</button>
+    <p id="mpStatus" class="mpst"></p>
+    <button class="btn" id="mpBack">Back</button>
   </div>
 </div>
 
@@ -60,11 +74,14 @@
   <div id="cool" style="display:none"><i></i></div>
   <div id="coords" style="display:none"></div>
   <div id="msg"></div>
+  <div id="chatlog"></div>
+  <div id="chatbar" class="hidden"><input type="text" id="chatIn" maxlength="200" placeholder="Say something…" autocomplete="off"><button class="btn" id="chatSend">Send</button></div>
   <div id="lockHint" class="hidden"><b>Click to play</b><small></small></div>
   <div id="joyBase"><div id="joyKnob"></div></div>
   <button class="tbtn" id="bJump" aria-label="Jump"><svg viewBox="0 0 40 40"><path d="M8 26 L20 12 L32 26"/></svg></button>
   <button class="tbtn" id="bSneak" aria-label="Sneak"><svg viewBox="0 0 40 40"><path d="M10 14 L20 26 L30 14"/><path d="M8 32 H32"/></svg></button>
   <button class="tbtn" id="bFlyDown" aria-label="Fly down" style="display:none"><svg viewBox="0 0 40 40"><path d="M8 14 L20 28 L32 14"/></svg></button>
+  <button class="tbtn top" id="bChat" aria-label="Chat"><svg viewBox="0 0 26 26"><path d="M4 5 H22 V17 H12 L7 21 V17 H4 Z"/></svg></button>
   <button class="tbtn top" id="bCam" aria-label="Change camera"><svg viewBox="0 0 26 26"><rect x="3" y="7" width="20" height="14"/><path d="M9 7 L11 3 H15 L17 7"/><rect x="10" y="11" width="6" height="6"/></svg></button>
   <button class="tbtn top" id="bPause" aria-label="Pause"><svg viewBox="0 0 26 26"><path d="M9 5 V21 M17 5 V21"/></svg></button>
   <div id="stats"><div class="lcol"><div id="armorbar"></div><div id="hearts"></div></div><div id="food"></div></div>
@@ -77,6 +94,7 @@
   <div class="panel">
     <h2>Game Paused</h2>
     <button class="btn" id="bResume">Back to Game</button>
+    <div class="set" id="mpPause" style="display:none"><span>Invite code <b id="mpCodeLbl"></b><br><small id="mpCount"></small></span><button class="btn" id="mpCopy">Copy code</button></div>
     <div class="set"><span>Camera</span><button class="btn" id="bCam2"><span id="camLbl"></span></button></div>
     <div class="set"><span>Game mode</span><button class="btn" id="bGM"><span id="gmLbl"></span></button></div>
     <div class="set col"><div class="lbl"><span>Render distance</span><span id="rdVal"></span></div><input type="range" id="rd" min="2" max="10" step="1"></div>
@@ -118,5 +136,8 @@
 <script src="js/world.js"></script>
 <script src="js/entities.js"></script>
 <script src="js/game.js"></script>
+<script src="js/firebase-config.js"></script>
+<script src="js/net.js"></script>
+<script src="js/multiplayer.js"></script>
 </body>
 </html>

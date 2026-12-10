@@ -13,6 +13,7 @@ A 3D block-building sandbox game that runs in the browser. Mine, build, craft an
 - Iron armor, tools, the mace (more damage the further you fall), buckets and flowing water
 - Torches and lamps that light up the world, a day and night cycle, a Full Bright option
 - Touch controls (joystick, look, tap to place, hold to break) and mouse and keyboard
+- Online multiplayer with Firebase: host a world, share the invite code, see each other build, and chat
 
 ## Controls
 
@@ -26,6 +27,7 @@ A 3D block-building sandbox game that runs in the browser. Mine, build, craft an
 | Sneak / fly down | Sneak button | Shift |
 | Inventory | ⋯ on the hotbar | E |
 | Camera view | Camera button | V |
+| Chat (online worlds) | Chat button | T or Enter |
 | Pause | Pause button | Esc |
 
 ## Files
@@ -39,5 +41,14 @@ A 3D block-building sandbox game that runs in the browser. Mine, build, craft an
 | `js/world.js` | Terrain and structure generation, chunk meshing, lighting |
 | `js/entities.js` | Physics, creatures, projectiles, dropped items |
 | `js/game.js` | Game loop, controls, inventory, saving |
+| `js/firebase-config.js` | Firebase project settings (public, protected by the database rules) |
+| `js/net.js` | Firebase connection: sign-in, world data, block changes, players, chat |
+| `js/multiplayer.js` | Hosting and joining, other players, chat, invite codes |
 
 Run it locally by opening `index.html` in a browser. Worlds are saved in the browser's local storage.
+
+## Multiplayer
+
+Open **Multiplayer** on the title screen. **Create Online World** hosts a new world; the invite code is shown in chat and in the pause menu. Friends enter the code under **Join**. Block changes, player positions and chat are synced through Firebase Realtime Database. Creatures, dropped items and the time of day are still simulated separately on each player's device.
+
+Multiplayer needs the game to run from a website such as GitHub Pages; the claude.ai preview blocks online connections.
