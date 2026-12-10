@@ -416,7 +416,7 @@ function hurtPlayer(dmg, push, raw) {
   if (P.health <= 0) die();
 }
 function die() {
-  const P = G.player; P.dead = true; returnCraftGrid();
+  const P = G.player; P.dead = true; returnCursor(); returnCraftGrid();
   for (let i = 0; i < 36; i++) { const s = G.inv[i]; if (s) { spawnDrop(s.id, s.n, P.pos.x, P.pos.y + 1, P.pos.z); G.inv[i] = null; } }
   for (let i = 0; i < 4; i++) { const s = G.armor[i]; if (s) { spawnDrop(s.id, 1, P.pos.x, P.pos.y + 1, P.pos.z); G.armor[i] = null; } }
   updateHotbar(); releaseLock(); show('death');
@@ -695,7 +695,7 @@ function render(dt) {
 }
 
 /* ================= UI ================= */
-const screens = ['title', 'create', 'loading', 'hud', 'pause', 'inv', 'death', 'confirm', 'mp'];
+const screens = ['title', 'create', 'loading', 'hud', 'pause', 'inv', 'death', 'confirm', 'mp', 'srv'];
 function show(name) {
   for (const s of screens) $('#' + s).classList.toggle('hidden', !(s === name || (s === 'hud' && ['pause', 'inv', 'death'].includes(name))));
   $('#hud').classList.toggle('dim', name !== 'hud');
@@ -744,15 +744,16 @@ function updateStats() {
 
 /* ---------- inventory screen ---------- */
 let invPick = null, creativeTab = 'blocks';
+G.cursor = null; // the stack you're carrying with the mouse / finger in the inventory
 const CREATIVE_TABS = {
   blocks: [1, 2, 3, 4, 36, 37, 24, 5, 35, 6, 7, 19, 21, 8, 38, 39, 10, 25, 40, 58, 72, 73, 74, 75, 76, 13, 14, 15, 16, 42, 43, 44, 45, 12, 17, 18, 23, 57, 26, 27, 46, 29, 31, 28, 47, 30],
   nature: [9, 20, 22, 32, 33, 34, 56, 41, 1, 17, 5, 23, 57],
   items: [142, 140, 139, 143, 144, 145, 146, 137, 138, 141, 130, 135, 136, 100, 101, 102, 103, 104, 105, 106, 107, 131, 132, 133, 134, 108, 109, ...Array.from({ length: 20 }, (_, i) => 110 + i)],
 };
 G.craft = new Array(9).fill(null); G.craftSize = 2;
-function openInv(table) { if (G.player.dead) return; invPick = null; G.craftSize = table ? 3 : 2; releaseLock(); show('inv'); renderInv(); }
+function openInv(table) { if (G.player.dead) return; invPick = null; G.cursor = null; G.craftSize = table ? 3 : 2; releaseLock(); show('inv'); renderInv(); }
 function returnCraftGrid() { for (let i = 0; i < 9; i++) { const c = G.craft[i]; if (c) { const left = addItem(c.id, c.n); if (left) spawnDrop(c.id, left, G.player.pos.x, G.player.pos.y + 1, G.player.pos.z); G.craft[i] = null; } } }
-function closeInv() { returnCraftGrid(); show('hud'); if (mouseUser) requestLock(); updateLockHint(); }
+function closeInv() { returnCursor(); returnCraftGrid(); show('hud'); if (mouseUser) requestLock(); updateLockHint(); }
 function gridMatch() {
   const S = G.craftSize; let r0 = 9, r1 = -1, c0 = 9, c1 = -1;
   for (let r = 0; r < S; r++) for (let c = 0; c < S; c++) if (G.craft[r * 3 + c]) { r0 = Math.min(r0, r); r1 = Math.max(r1, r); c0 = Math.min(c0, c); c1 = Math.max(c1, c); }
@@ -783,7 +784,7 @@ function renderInv() {
   $('#armorSlots').style.display = creative ? 'none' : '';
   $('#cgrid').style.display = creative ? '' : 'none';
   $('#igrid').style.display = creative ? 'none' : '';
-  const mk = (s, i, sel) => `<button class="slot${sel ? ' sel' : ''}${invPick === i ? ' pick' : ''}" data-i="${i}" title="${s ? labelOf(s.id) : ''}">${s ? `<img src="${iconURL(s.id)}" alt=""><span class="n">${s.n > 1 && !creative ? s.n : ''}</span>` : ''}</button>`;
+  const mk = (s, i, sel) => `<button class="slot${sel ? ' sel' : ''}" data-i="${i}" title="${s ? labelOf(s.id) : ''}">${s ? `<img src="${iconURL(s.id)}" alt=""><span class="n">${s.n > 1 && !creative ? s.n : ''}</span>` : ''}</button>`;
   if (creative) {
     document.querySelectorAll('#ctabs button').forEach(b => b.classList.toggle('on', b.dataset.t === creativeTab));
     $('#cgrid').innerHTML = CREATIVE_TABS[creativeTab].map(id => `<button class="slot" data-c="${id}" title="${labelOf(id)}"><img src="${iconURL(id)}" alt=""></button>`).join('');
@@ -803,38 +804,52 @@ function renderInv() {
     $('#recipes').innerHTML = rows.map(({ r, ri, ok, fits }) => `<button class="rec${ok ? '' : ' no'}" data-r="${ri}"><span class="slot sm"><img src="${iconURL(r.out[0])}" alt=""><span class="n">${r.out[1] > 1 ? r.out[1] : ''}</span></span><span class="rl"><b>${labelOf(r.out[0])}${fits ? '' : ' <em>· needs Crafting Table</em>'}</b><small>${r.inp.map(([w, n]) => `<img src="${ic(w)}" alt="">${n}× ${nm(w)}`).join(' · ')}${r.note ? ' · uses coal as fuel' : ''}</small></span></button>`).join('');
   }
   let hb = ''; for (let i = 0; i < 9; i++) hb += mk(G.inv[i], i, creative && i === G.sel); $('#ihot').innerHTML = hb;
-  const h = G.inv[invPick];
-  $('#invHint').textContent = creative ? `Tap an item to put it in the highlighted hotbar slot (${G.sel + 1}). Tap a hotbar slot to choose it.`
-    : (invPick !== null && h ? `Holding ${labelOf(h.id)} — tap a crafting slot to put one in, or another slot to swap` : 'Tap items, then tap crafting slots to lay out a recipe. Tap the result to craft, or tap a recipe in the book.');
+  drawCursor();
+  $('#invHint').textContent = creative ? 'Click an item to pick it up, then click a hotbar slot to put it there. Click outside the window to throw it away.'
+    : 'Click an item to pick it up — it follows your cursor. Click a slot to put it down (right click puts down one). Click outside the window to drop it.';
 }
-function invSlotTap(i) {
+/* ---------- carrying items with the cursor ---------- */
+function drawCursor() {
+  const el = $('#cursorItem'), c = G.cursor;
+  el.classList.toggle('hidden', !c);
+  if (!c) return;
+  el.querySelector('img').src = iconURL(c.id);
+  el.querySelector('.n').textContent = c.n > 1 && G.meta.mode !== 'creative' ? c.n : '';
+}
+function returnCursor() {
+  const c = G.cursor; G.cursor = null; if (!c) return;
+  if (G.meta.mode === 'creative') return;
+  const left = addItem(c.id, c.n); if (left) spawnDrop(c.id, left, G.player.pos.x, G.player.pos.y + 1, G.player.pos.z);
+}
+// put the carried stack into a slot holder (array + index); one=true puts down a single item
+function placeInto(arr, i, one, creative) {
+  const s = arr[i], c = G.cursor;
+  if (!c) { if (s) { G.cursor = s; arr[i] = null; } return; }
+  if (creative) { arr[i] = { id: c.id, n: one ? 1 : c.n }; if (!one) G.cursor = s && s.id !== c.id ? s : null; return; }
+  const st = stackOf(c.id);
+  if (!s) { const k = one ? 1 : c.n; arr[i] = { id: c.id, n: k }; c.n -= k; }
+  else if (s.id === c.id) { const k = Math.min(one ? 1 : c.n, st - s.n); s.n += k; c.n -= k; }
+  else if (!one) { arr[i] = c; G.cursor = s; return; }
+  if (c.n <= 0) G.cursor = null;
+}
+function invSlotTap(i, one) {
   const creative = G.meta.mode === 'creative';
-  if (creative) { G.sel = i; updateHotbar(); renderInv(); return; }
-  if (invPick === null) { if (G.inv[i]) invPick = i; }
-  else if (invPick === i) invPick = null;
-  else {
-    const a = G.inv[invPick], b = G.inv[i];
-    if (a && b && a.id === b.id && b.n < stackOf(b.id)) { const k = Math.min(a.n, stackOf(b.id) - b.n); b.n += k; a.n -= k; if (!a.n) G.inv[invPick] = null; }
-    else { G.inv[i] = a; G.inv[invPick] = b; }
-    invPick = null;
-  }
+  if (creative && i < 9 && !G.cursor) { G.sel = i; }
+  placeInto(G.inv, i, one, creative);
+  if (creative && i < 9) G.sel = i;
   sfx('click'); updateHotbar(); renderInv();
 }
 function armorTap(k) {
-  const a = invPick !== null ? G.inv[invPick] : null, it = a && ITEMS[a.id];
-  if (a) { if (!it || it.armor !== k) { toast('That doesn\'t go in this slot'); return; } G.inv[invPick] = G.armor[k]; G.armor[k] = { id: a.id, n: 1 }; invPick = null; }
-  else if (G.armor[k]) { if (addItem(G.armor[k].id, 1)) return; G.armor[k] = null; }
+  const c = G.cursor, it = c && ITEMS[c.id];
+  if (c) { if (!it || it.armor !== k) { toast('That doesn\'t go in this slot'); return; } const old = G.armor[k]; G.armor[k] = { id: c.id, n: 1 }; c.n--; G.cursor = c.n > 0 ? c : old; if (c.n > 0 && old) { const left = addItem(old.id, 1); if (left) spawnDrop(old.id, 1, G.player.pos.x, G.player.pos.y + 1, G.player.pos.z); } }
+  else if (G.armor[k]) { G.cursor = G.armor[k]; G.armor[k] = null; }
   sfx('click'); updateHotbar(); lastStats = ''; updateStats(); renderInv();
 }
-function gridTap(k) {
-  const a = invPick !== null ? G.inv[invPick] : null, c = G.craft[k];
-  if (a) {
-    if (!c || (c.id === a.id && c.n < stackOf(a.id))) {
-      if (c) c.n++; else G.craft[k] = { id: a.id, n: 1 };
-      a.n--; if (!a.n) { G.inv[invPick] = null; invPick = null; }
-    }
-  } else if (c) { const left = addItem(c.id, c.n); G.craft[k] = left ? { id: c.id, n: left } : null; }
-  sfx('click'); updateHotbar(); renderInv();
+function gridTap(k, one) { placeInto(G.craft, k, one, false); sfx('click'); updateHotbar(); renderInv(); }
+function throwCursor() {
+  const c = G.cursor; if (!c) return; G.cursor = null;
+  if (G.meta.mode !== 'creative') { const d = lookDir(); const dr = spawnDrop(c.id, c.n, G.player.pos.x + d.x * 0.6, G.player.pos.y + 1.4, G.player.pos.z + d.z * 0.6); dr.vel.set(d.x * 5, 3, d.z * 5); dr.age = -0.6; }
+  sfx('click'); renderInv();
 }
 function takeOutput() {
   const m = gridMatch(); if (!m) return;
@@ -857,7 +872,7 @@ function renderWorldList() {
   const l = worldList(); const el = $('#worlds');
   if (!l.length) { el.innerHTML = '<p class="empty">No worlds yet. Create one to start playing.</p>'; return; }
   el.innerHTML = l.map(w => `<div class="wrow"><button class="btn wplay" data-id="${w.id}"><b></b><small></small></button><button class="btn del" data-del="${w.id}" aria-label="Delete world">✕</button></div>`).join('');
-  el.querySelectorAll('.wplay').forEach((b, i) => { const w = l[i]; b.querySelector('b').textContent = w.name; b.querySelector('small').textContent = `${w.online ? 'Online · code ' + w.id + ' · ' : ''}${w.mode === 'creative' ? 'Creative' : 'Survival'} · ${w.type === 'flat' ? 'Flat' : 'Normal'}${w.online ? '' : ' · seed ' + w.seed}`; });
+  el.querySelectorAll('.wplay').forEach((b, i) => { const w = l[i]; b.querySelector('b').textContent = w.name; b.querySelector('small').textContent = `${w.online ? 'Online · ' + (window.Net ? Net.fakeIP(w.id) : w.id) + ' · ' : ''}${w.mode === 'creative' ? 'Creative' : 'Survival'} · ${w.type === 'flat' ? 'Flat' : 'Normal'}${w.online ? '' : ' · seed ' + w.seed}`; });
 }
 let createOpts = { mode: 'survival', type: 'normal' };
 function setSeg(group, val) { createOpts[group] = val; document.querySelectorAll(`[data-g="${group}"]`).forEach(b => b.classList.toggle('on', b.dataset.v === val)); }
@@ -914,6 +929,13 @@ document.addEventListener('pointerlockchange', () => { const was = locked; locke
 document.addEventListener('pointerlockerror', () => { lockFailed = true; updateLockHint(); });
 function rotateView(dx, dy, scale) { const P = G.player; const s = 0.0042 * settings.sens * scale; P.yaw -= dx * s; P.pitch = clamp(P.pitch - dy * s, -1.55, 1.55); }
 function pressStart() { press.down = true; press.t0 = performance.now(); press.moved = false; press.holding = false; press.dist = 0; audioInit(); }
+// Mouse: left click breaks or attacks straight away (one click is enough in Creative); placing is right click only.
+function leftClickNow() {
+  if (!G.player || G.player.dead || G.paused || G.invOpen) return;
+  if (targetPlayer) attackPlayer(targetPlayer);
+  else if (targetMob) attackMob(targetMob);
+  else if (target && G.meta.mode === 'creative' && breakCD <= 0) { breakBlock(target); breakCD = 0.3; }
+}
 function pressEnd(tap) {
   if (press.down && !press.holding && !press.moved && tap !== false && performance.now() - press.t0 < HOLD_MS + 40) { useAction(); }
   press.down = false; press.holding = false; breaking = null;
@@ -926,7 +948,7 @@ tz.addEventListener('pointerdown', e => {
     mouseUser = true;
     if (!locked && !lockTried) { lockTried = true; requestLock(); updateLockHint(); return; }
     if (e.button === 2) { audioInit(); useAction(); return; }
-    if (e.button === 0) { pressStart(); look.id = 'mouse'; look.lx = e.clientX; look.ly = e.clientY; }
+    if (e.button === 0) { pressStart(); press.holding = true; look.id = 'mouse'; look.lx = e.clientX; look.ly = e.clientY; leftClickNow(); }
     return;
   }
   try { tz.setPointerCapture(e.pointerId); } catch (_) { }
@@ -1023,13 +1045,20 @@ on('#bFS', () => { settings.fullscreen = !settings.fullscreen; saveSettings(); i
 on('#bFB', () => { settings.fullbright = !settings.fullbright; saveSettings(); renderPause(); });
 on('#bCo', () => { settings.coords = !settings.coords; saveSettings(); renderPause(); });
 on('#bHD', () => { settings.hd = !settings.hd; saveSettings(); resize(); renderPause(); });
-on('#bGM', () => { G.meta.mode = G.meta.mode === 'creative' ? 'survival' : 'creative'; G.player.flying = false; if (G.meta.mode === 'creative') { G.player.health = 20; G.player.food = 20; } lastStats = ''; updateStats(); updateHotbar(); applyModeUI(); saveWorldList(G.meta); renderPause(); });
+on('#bGM', () => { if (window.MP && !MP.canChangeMode()) { toast('Only the owner and operators can change game mode here'); return; } G.meta.mode = G.meta.mode === 'creative' ? 'survival' : 'creative'; G.player.flying = false; if (G.meta.mode === 'creative') { G.player.health = 20; G.player.food = 20; } lastStats = ''; updateStats(); updateHotbar(); applyModeUI(); saveWorldList(G.meta); renderPause(); });
 $('#rd').addEventListener('input', e => { settings.rd = +e.target.value; saveSettings(); renderPause(); });
 $('#sens').addEventListener('input', e => { settings.sens = +e.target.value; saveSettings(); renderPause(); });
 on('#bQuit', () => { saveWorld(); teardown(); G.state = 'title'; G.meta = null; show('title'); });
 on('#bInvClose', closeInv);
 on('#bRespawn', respawn);
 on('#bDeathQuit', () => { respawn(); saveWorld(); teardown(); G.state = 'title'; G.meta = null; show('title'); });
+$('#inv').addEventListener('contextmenu', e => {
+  e.preventDefault();
+  const s = e.target.closest('[data-i]'), g = e.target.closest('[data-g]');
+  if (g) gridTap(+g.dataset.g, true); else if (s) invSlotTap(+s.dataset.i, true);
+});
+$('#inv').addEventListener('pointermove', e => { const el = $('#cursorItem'); el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px'; });
+$('#inv').addEventListener('pointerdown', e => { const el = $('#cursorItem'); el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px'; });
 $('#inv').addEventListener('click', e => {
   const s = e.target.closest('[data-i]'), c = e.target.closest('[data-c]'), r = e.target.closest('[data-r]'), t = e.target.closest('[data-t]'), g = e.target.closest('[data-g]'), o = e.target.closest('#cout');
   const ar = e.target.closest('[data-a]');
@@ -1037,9 +1066,10 @@ $('#inv').addEventListener('click', e => {
   else if (g) gridTap(+g.dataset.g);
   else if (o) takeOutput();
   else if (t) { creativeTab = t.dataset.t; sfx('click'); renderInv(); }
-  else if (c) { G.inv[G.sel] = { id: +c.dataset.c, n: stackOf(+c.dataset.c) }; sfx('pop'); updateHotbar(); renderInv(); }
+  else if (c) { G.cursor = { id: +c.dataset.c, n: stackOf(+c.dataset.c) }; sfx('pop'); renderInv(); }
   else if (r) craft(+r.dataset.r);
   else if (s) invSlotTap(+s.dataset.i);
+  else if (!e.target.closest('.ibox')) throwCursor();
 });
 on('#bClear', () => { if (G.meta.mode === 'creative') { G.inv[G.sel] = null; updateHotbar(); renderInv(); } });
 function applyModeUI() {
@@ -1062,7 +1092,7 @@ function frame() {
     if (pr >= 1) {
       if (P.needsY) { P.pos.y = G.world.hmAt(Math.floor(P.pos.x), Math.floor(P.pos.z)) + 1; P.spawn = [P.pos.x, P.pos.y, P.pos.z]; P.needsY = false; }
       G.state = 'play'; buildHotbar(); applyModeUI(); lastStats = ''; updateStats(); heldId = -1; updateHotbar(); show('hud');
-      updateLockHint(); toast(isTouch && !mouseUser ? 'Left side: move · Right side: look, tap to place, hold to break' : 'Click to play · WASD move · Click = place, hold = break · E inventory');
+      updateLockHint(); toast(isTouch && !mouseUser ? 'Left side: move · Right side: look, tap to place, hold to break' : 'Click to play · WASD move · Left click = break, right click = place · E inventory');
     }
     render(dt); return;
   }

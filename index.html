@@ -29,7 +29,7 @@
     <button class="btn hidden" id="bInstall">Install Voxelia as an app</button>
     <p class="foot hidden" id="iosHint">To install on iPad: tap Share, then “Add to Home Screen”.</p>
   </div>
-  <p class="foot">Worlds save in this browser. Touch: left thumb moves, right thumb looks · tap to place, hold to break.<br>Desktop: WASD, mouse, Space, Shift, E, 1–9, V for camera.</p>
+  <p class="foot">Worlds save in this browser. Touch: left thumb moves, right thumb looks · tap to place, hold to break.<br>Desktop: WASD, mouse (left = break, right = place), Space, Shift, E, 1–9, V for camera.</p>
 </div>
 
 <!-- CREATE -->
@@ -58,7 +58,9 @@
     <h2>Multiplayer</h2>
     <label class="f">Your name<input type="text" id="mpName" maxlength="16"></label>
     <div class="f"><b>Join a friend's world</b></div>
-    <div class="joinrow"><input type="text" id="mpCode" maxlength="24" placeholder="Invite code" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn" id="mpJoin">Join</button></div>
+    <div class="joinrow"><input type="text" id="mpCode" maxlength="24" placeholder="Server address or invite code" autocapitalize="off" autocomplete="off" spellcheck="false"><button class="btn" id="mpJoin">Join</button></div>
+    <div class="f"><b>Public servers</b> <button class="btn sm" id="srvRefresh">Refresh</button></div>
+    <div id="srvList" class="slist"></div>
     <div class="f"><b>Host your own world</b></div>
     <button class="btn" id="mpHost">Create Online World</button>
     <p id="mpStatus" class="mpst"></p>
@@ -101,6 +103,7 @@
   <div class="panel">
     <h2>Game Paused</h2>
     <button class="btn" id="bResume">Back to Game</button>
+    <button class="btn" id="bSrv" style="display:none">Server settings</button>
     <div class="set" id="mpPause" style="display:none"><span>Invite code <b id="mpCodeLbl"></b><br><small id="mpCount"></small></span><button class="btn" id="mpCopy">Copy code</button></div>
     <div class="set"><span>Camera</span><button class="btn" id="bCam2"><span id="camLbl"></span></button></div>
     <div class="set"><span>Game mode</span><button class="btn" id="bGM"><span id="gmLbl"></span></button></div>
@@ -115,8 +118,22 @@
   </div>
 </div>
 
+<!-- SERVER SETTINGS (owner) -->
+<div id="srv" class="screen hidden" style="background:rgba(0,0,0,.6)">
+  <div class="panel">
+    <h2>Server settings</h2>
+    <div class="set"><span><b id="srvName"></b><br><small>Address <b id="srvAddr"></b> · code <b id="srvCode"></b></small></span><button class="btn" id="bSrvCopy">Copy address</button></div>
+    <div class="set"><span>Visibility<br><small>Public servers appear in everyone's server list</small></span><button class="btn" id="bSrvPublic"><span id="srvPublic"></span></button></div>
+    <div class="set"><span>Game mode for players<br><small>Operators and you can still switch</small></span><button class="btn" id="bSrvMode"><span id="srvMode"></span></button></div>
+    <div class="f"><b>Players and operators</b></div>
+    <div id="srvPlayers" class="slist"></div>
+    <button class="btn" id="srvDone">Done</button>
+  </div>
+</div>
+
 <!-- INVENTORY -->
 <div id="inv" class="screen hidden">
+  <div id="cursorItem" class="hidden"><img alt=""><span class="n"></span></div>
   <div class="ibox">
     <div class="ihead"><h3 id="invTitle">Inventory</h3><div style="display:flex;gap:8px"><button class="btn" id="bClear">Clear slot</button><button class="btn" id="bInvClose">Done</button></div></div>
     <div id="ctabs"><button class="btn" data-t="blocks">Building</button><button class="btn" data-t="nature">Nature</button><button class="btn" data-t="items">Tools &amp; Items</button></div>

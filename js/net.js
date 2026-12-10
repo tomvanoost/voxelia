@@ -22,17 +22,41 @@
   const R = path => F.ref(db, path);
 
   // Create a new online world (the creator becomes its owner).
+  // Every online world gets a made-up server address (it only looks like an IP) that points to its code.
+  Net.fakeIP = function (id) { let h = 2166136261; for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 16777619); } h >>>= 0; return `${60 + (h >>> 24) % 140}.${(h >>> 16) & 255}.${(h >>> 8) & 255}.${1 + (h & 255) % 254}`; };
+  const ipKey = ip => ip.replace(/\./g, '-');
   Net.createWorld = async function (meta) {
     await Net.init();
-    await F.set(R(`worlds/${meta.id}/meta`), { name: meta.name.slice(0, 32), seed: meta.seed | 0, type: meta.type, mode: meta.mode, owner: Net.uid, created: Date.now() });
+    await F.set(R(`worlds/${meta.id}/meta`), { name: meta.name.slice(0, 32), seed: meta.seed | 0, type: meta.type, mode: meta.mode, owner: Net.uid, created: Date.now(), public: false });
+    await F.set(R(`ips/${ipKey(Net.fakeIP(meta.id))}`), meta.id).catch(e => console.warn('ip', e));
   };
+  Net.resolveAddress = async function (ip) { await Net.init(); const s = await F.get(R(`ips/${ipKey(ip)}`)); return s.exists() ? s.val() : null; };
+  // Public servers: listed by their owner, with how many players are online right now.
+  Net.listServers = async function () {
+    await Net.init();
+    const s = await F.get(F.query(R('servers'), F.orderByChild('updated'), F.limitToLast(40)));
+    const list = []; s.forEach(c => { list.push(Object.assign({ id: c.key }, c.val())); });
+    await Promise.all(list.map(async sv => { try { const p = await F.get(R(`worlds/${sv.id}/players`)); const now = Date.now(); let n = 0; p.forEach(c => { const v = c.val(); if (v && now - (v.t || 0) < 120000) n++; }); sv.online = n; } catch (e) { sv.online = 0; } }));
+    return list.sort((a, b) => (b.online - a.online) || (b.updated - a.updated));
+  };
+  Net.setPublic = async function (id, pub, meta) {
+    await F.update(R(`worlds/${id}/meta`), { public: !!pub });
+    if (pub) await F.set(R(`servers/${id}`), { name: meta.name.slice(0, 32), ip: Net.fakeIP(id), mode: meta.mode, updated: F.serverTimestamp() });
+    else await F.remove(R(`servers/${id}`));
+  };
+  Net.setDefaultMode = async function (id, mode, pub) {
+    await F.update(R(`worlds/${id}/meta`), { mode });
+    if (pub) await F.update(R(`servers/${id}`), { mode, updated: F.serverTimestamp() }).catch(() => { });
+  };
+  Net.touchServer = function (id) { F.update(R(`servers/${id}`), { updated: F.serverTimestamp() }).catch(() => { }); };
+  Net.setOp = function (id, uid, name) { return name ? F.set(R(`worlds/${id}/ops/${uid}`), name.slice(0, 16)) : F.remove(R(`worlds/${id}/ops/${uid}`)); };
   // Read a world's settings and every changed block.
   Net.fetchWorld = async function (id) {
     await Net.init();
     const m = await F.get(R(`worlds/${id}/meta`));
     if (!m.exists()) return null;
-    const e = await F.get(R(`worlds/${id}/edits`));
-    return { meta: m.val(), edits: e.exists() ? e.val() : {} };
+    const [e, o] = await Promise.all([F.get(R(`worlds/${id}/edits`)), F.get(R(`worlds/${id}/ops`))]);
+    return { meta: m.val(), edits: e.exists() ? e.val() : {}, ops: o.exists() ? o.val() : {} };
   };
 
   let subs = [], wid = null, pending = {}, flushT = null, meRef = null;
@@ -46,6 +70,8 @@
     on(F.onChildAdded, players, s => { if (s.key !== Net.uid) h.player(s.key, s.val(), 'add'); });
     on(F.onChildChanged, players, s => { if (s.key !== Net.uid) h.player(s.key, s.val(), 'change'); });
     on(F.onChildRemoved, players, s => { if (s.key !== Net.uid) h.player(s.key, null, 'remove'); });
+    subs.push(F.onValue(R(`worlds/${id}/meta`), s => { if (s.exists()) h.meta(s.val()); }));
+    subs.push(F.onValue(R(`worlds/${id}/ops`), s => h.ops(s.exists() ? s.val() : {})));
     const drops = R(`worlds/${id}/drops`);
     on(F.onChildAdded, drops, s => h.drop(s.key, s.val(), 'add'));
     on(F.onChildRemoved, drops, s => h.drop(s.key, null, 'remove'));

@@ -25,8 +25,8 @@ Open the game in Chrome or Edge and click **Install Voxelia as an app** on the t
 | --- | --- | --- |
 | Move | Left thumb joystick | W A S D |
 | Look | Drag with right thumb | Move the mouse |
-| Place / use | Tap | Click or right-click |
-| Break / attack | Hold | Hold left click |
+| Place / use | Tap | Right click |
+| Break / attack | Hold | Left click (one click breaks in Creative, hold in Survival) |
 | Jump (double-tap to fly in Creative) | Jump button | Space |
 | Sneak / fly down | Sneak button | Shift |
 | Inventory | ⋯ on the hotbar | E |
@@ -56,6 +56,6 @@ Run it locally by opening `index.html` in a browser. Worlds are saved in the bro
 
 ## Multiplayer
 
-Open **Multiplayer** on the title screen. **Create Online World** hosts a new world; the invite code is shown in chat and in the pause menu. Friends enter the code under **Join**. Block changes, player positions, chat, player-vs-player hits and dropped items are synced through Firebase Realtime Database. Creatures and the time of day are still simulated separately on each player's device. The security rules are in `database.rules.json`; paste them into Firebase → Realtime Database → Rules after every change.
+Open **Multiplayer** on the title screen. **Create Online World** hosts a new world; the invite code is shown in chat and in the pause menu. Friends enter the code, or the server's address (it looks like an IP, e.g. `77.231.50.167`), under **Join**. The owner can make a server public in **Server settings** (pause menu) so it shows up under **Public servers**, pick the game mode for players, and make players operators. Only the owner and operators can switch their own game mode. Block changes, player positions, chat, player-vs-player hits and dropped items are synced through Firebase Realtime Database. Creatures and the time of day are still simulated separately on each player's device. The security rules are in `database.rules.json`; paste them into Firebase → Realtime Database → Rules after every change.
 
 Multiplayer needs the game to run from a website such as GitHub Pages; the claude.ai preview blocks online connections.

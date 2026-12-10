@@ -13,7 +13,8 @@
     if (e) console.warn('multiplayer', e);
     show('mp');
     if (kind === 'notfound') status('No online world has that code. Check the code with your friend.', true);
-    else if (kind === 'code') status('Invite codes are 6–24 lowercase letters and numbers.', true);
+    else if (kind === 'code') status('Type an invite code (6–24 letters and numbers) or a server address like 123.45.67.89.', true);
+    else if (kind === 'noip') status('No server has that address. Check it and try again.', true);
     else if (/claude\.ai|claudeusercontent/.test(location.hostname) || (e && /import|fetch|Failed/i.test(String(e.message || e))))
       status('Could not reach the multiplayer server. Multiplayer works on tomvanoost.github.io/voxelia — the claude.ai page blocks online connections.', true);
     else status('Could not connect: ' + (e && (e.code || e.message) || 'unknown error') + '. Check your internet connection and try again.', true);
@@ -24,31 +25,104 @@
     meta.online = true;
     connecting('Creating your online world…');
     try { await Net.createWorld(meta); } catch (e) { fail(e); return; }
+    meta.owner = Net.uid; MP.srv = { name: meta.name, seed: meta.seed, type: meta.type, mode: meta.mode, owner: Net.uid, public: false }; MP.ops = {};
     start(meta, {});
   };
   MP.join = async function (code) {
     code = String(code || '').trim().toLowerCase();
+    if (/^\d{1,3}(\.\d{1,3}){3}$/.test(code)) { // a server address
+      connecting('Looking up ' + code + '…');
+      let id; try { id = await Net.resolveAddress(code); } catch (e) { fail(e); return; }
+      if (!id) { fail(null, 'noip'); return; }
+      code = id;
+    }
     if (!ID_RE.test(code)) { fail(null, 'code'); return; }
     connecting('Joining world ' + code + '…');
     let w; try { w = await Net.fetchWorld(code); } catch (e) { fail(e); return; }
     if (!w) { fail(null, 'notfound'); return; }
     const local = worldList().find(x => x.id === code) || {};
-    const meta = Object.assign({}, local, { id: code, name: w.meta.name, seed: w.meta.seed, type: w.meta.type, mode: local.mode || w.meta.mode, created: w.meta.created, online: true });
+    MP.srv = w.meta; MP.ops = w.ops || {};
+    const allowed = w.meta.owner === Net.uid || !!MP.ops[Net.uid];
+    const meta = Object.assign({}, local, { id: code, name: w.meta.name, seed: w.meta.seed, type: w.meta.type, mode: allowed && local.mode ? local.mode : w.meta.mode, created: w.meta.created, online: true, owner: w.meta.owner });
     start(meta, w.edits);
   };
   function start(meta, edits) {
     startWorld(meta, { edits });
     MP.active = true; MP.code = meta.id;
     document.body.classList.add('online');
-    Net.enter(meta.id, { chunk: onChunk, player: onPlayer, chat: m => addMsg(m.name, m.text), drop: onDrop, hit: onHit });
-    addMsg(null, `Online world “${meta.name}”. Invite code: ${meta.id}`);
+    Net.enter(meta.id, { chunk: onChunk, player: onPlayer, chat: m => addMsg(m.name, m.text), drop: onDrop, hit: onHit, meta: onMeta, ops: onOps });
+    addMsg(null, `Online world “${meta.name}” · address ${Net.fakeIP(meta.id)} · invite code ${meta.id}`);
+    if (MP.isOwner() && MP.srv && MP.srv.public) Net.touchServer(meta.id);
   }
   MP.leave = function () {
     if (!MP.active) return;
     Net.leave(); MP.active = false; MP.code = null;
     for (const o of others.values()) scene.remove(o.model);
-    others.clear(); netDrops.clear(); document.body.classList.remove('online'); closeChat();
+    others.clear(); netDrops.clear(); MP.srv = null; MP.ops = {}; document.body.classList.remove('online'); closeChat();
   };
+
+  /* ---------- owner, operators and game mode ---------- */
+  MP.srv = null; MP.ops = {};
+  MP.isOwner = () => !!(MP.active && MP.srv && MP.srv.owner === Net.uid);
+  MP.canChangeMode = () => !MP.active || MP.isOwner() || !!MP.ops[Net.uid];
+  function enforceMode() {
+    if (!MP.active || !MP.srv || MP.canChangeMode() || G.meta.mode === MP.srv.mode) return;
+    G.meta.mode = MP.srv.mode; G.player.flying = false;
+    if (G.meta.mode === 'creative') { G.player.health = 20; G.player.food = 20; }
+    lastStats = ''; updateStats(); updateHotbar(); applyModeUI(); saveWorldList(G.meta);
+    toast('The server set your game mode to ' + (G.meta.mode === 'creative' ? 'Creative' : 'Survival'));
+    if (G.paused) renderPause();
+  }
+  function onMeta(m) { const wasOp = MP.canChangeMode(); MP.srv = m; enforceMode(); if (G.paused) renderPause(); if ($('#srv') && !$('#srv').classList.contains('hidden')) renderSrv(); }
+  function onOps(o) {
+    const had = !!MP.ops[Net.uid]; MP.ops = o || {}; const has = !!MP.ops[Net.uid];
+    if (has && !had && !MP.isOwner()) addMsg(null, 'You are now an operator: you can change your game mode in the pause menu');
+    if (had && !has && !MP.isOwner()) addMsg(null, 'You are no longer an operator');
+    enforceMode(); if (G.paused) renderPause();
+    if (!$('#srv').classList.contains('hidden')) renderSrv();
+  }
+
+  /* ---------- server settings (owner only) ---------- */
+  function renderSrv() {
+    const id = MP.code, m = MP.srv || {};
+    $('#srvName').textContent = m.name || G.meta.name;
+    $('#srvAddr').textContent = Net.fakeIP(id); $('#srvCode').textContent = id;
+    $('#srvPublic').textContent = m.public ? 'Public' : 'Private';
+    $('#srvMode').textContent = m.mode === 'creative' ? 'Creative' : 'Survival';
+    const rows = [];
+    for (const [uid, o] of others) rows.push({ uid, name: o.name, online: true });
+    for (const uid in MP.ops) if (!others.has(uid) && uid !== Net.uid) rows.push({ uid, name: MP.ops[uid], online: false });
+    const el = $('#srvPlayers'); el.innerHTML = '';
+    if (!rows.length) { el.innerHTML = '<p class="empty">No other players yet. Share the address or invite code.</p>'; return; }
+    for (const r of rows) {
+      const row = document.createElement('div'); row.className = 'set';
+      const lbl = document.createElement('span'); lbl.textContent = r.name + (r.online ? '' : ' (offline)') + (MP.ops[r.uid] ? ' · operator' : '');
+      const b = document.createElement('button'); b.className = 'btn'; b.textContent = MP.ops[r.uid] ? 'Remove op' : 'Make op';
+      b.addEventListener('click', () => { sfx('click'); Net.setOp(id, r.uid, MP.ops[r.uid] ? null : r.name).then(() => toast((MP.ops[r.uid] ? r.name + ' is now an operator' : r.name + ' is no longer an operator'))).catch(e => toast('Could not change operators: ' + (e.code || e.message))); });
+      row.append(lbl, b); el.appendChild(row);
+    }
+  }
+  on('#bSrv', () => { show('srv'); renderSrv(); });
+  on('#srvDone', () => { show('pause'); renderPause(); });
+  on('#bSrvPublic', () => { const m = MP.srv; Net.setPublic(MP.code, !m.public, { name: m.name, mode: m.mode }).then(() => toast(!m.public ? 'Your server is now listed under Public servers' : 'Your server is private again')).catch(e => toast('Could not change: ' + (e.code || e.message))); });
+  on('#bSrvMode', () => { const m = MP.srv; const nm = m.mode === 'creative' ? 'survival' : 'creative'; Net.setDefaultMode(MP.code, nm, m.public).then(() => toast('Default game mode: ' + (nm === 'creative' ? 'Creative' : 'Survival'))).catch(e => toast('Could not change: ' + (e.code || e.message))); });
+  on('#bSrvCopy', () => { const a = Net.fakeIP(MP.code); try { navigator.clipboard.writeText(a).then(() => toast('Address copied'), () => toast('Address: ' + a)); } catch (e) { toast('Address: ' + a); } });
+
+  /* ---------- public server list ---------- */
+  async function loadServers() {
+    const el = $('#srvList'); el.innerHTML = '<p class="empty">Loading servers…</p>';
+    let list; try { list = await Net.listServers(); } catch (e) { el.innerHTML = ''; const p = document.createElement('p'); p.className = 'empty'; p.textContent = /claude/.test(location.hostname) ? 'Public servers show up on tomvanoost.github.io/voxelia.' : 'Could not load servers.'; el.appendChild(p); return; }
+    el.innerHTML = '';
+    if (!list.length) { el.innerHTML = '<p class="empty">No public servers yet. Host one and make it public in Server settings.</p>'; return; }
+    for (const sv of list) {
+      const b = document.createElement('button'); b.className = 'btn wplay';
+      const t = document.createElement('b'); t.textContent = sv.name;
+      const sm = document.createElement('small'); sm.textContent = `${sv.ip} · ${sv.mode === 'creative' ? 'Creative' : 'Survival'} · ${sv.online} online`;
+      b.append(t, sm); b.addEventListener('click', () => { sfx('click'); joinedAt = performance.now(); MP.join(sv.id); });
+      el.appendChild(b);
+    }
+  }
+  on('#srvRefresh', loadServers);
 
   /* ---------- blocks ---------- */
   MP.edit = function (cx, cz, i, id) { if (MP.active) Net.edit(cx + ',' + cz, i, id); };
@@ -183,17 +257,19 @@
   /* ---------- pause menu ---------- */
   MP.pause = function () {
     $('#mpPause').style.display = MP.active ? '' : 'none';
+    $('#bGM').closest('.set').style.display = MP.canChangeMode() ? '' : 'none';
+    $('#bSrv').style.display = MP.isOwner() ? '' : 'none';
     if (!MP.active) return;
-    $('#mpCodeLbl').textContent = MP.code;
+    $('#mpCodeLbl').textContent = Net.fakeIP(MP.code) + ' · code ' + MP.code;
     $('#mpCount').textContent = (others.size + 1) + (others.size ? ' players online' : ' player online');
   };
   $('#mpCopy').addEventListener('click', () => {
-    const c = MP.code; if (!c) return;
+    const c = MP.code ? Net.fakeIP(MP.code) : null; if (!c) return;
     try { navigator.clipboard.writeText(c).then(() => toast('Invite code copied'), () => toast('Invite code: ' + c)); } catch (e) { toast('Invite code: ' + c); }
   });
 
   /* ---------- multiplayer screen ---------- */
-  on('#bMP', () => { $('#mpName').value = myName(); status('Play together over the internet. Host a world, then give friends your invite code.'); show('mp'); });
+  on('#bMP', () => { $('#mpName').value = myName(); status('Play together over the internet. Host a world, then give friends its address or invite code.'); show('mp'); loadServers(); });
   on('#mpBack', () => show('title'));
   $('#mpName').addEventListener('change', e => { const v = e.target.value.trim().slice(0, 16); settings.name = v || settings.name; saveSettings(); e.target.value = settings.name; });
   on('#mpJoin', () => { joinedAt = performance.now(); MP.join($('#mpCode').value); });
