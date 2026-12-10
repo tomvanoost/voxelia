@@ -8,7 +8,7 @@ const Store = {
   del(k) { try { localStorage.removeItem(k); } catch (e) { } },
 };
 const WORLDS_KEY = 'voxelia_worlds', SETTINGS_KEY = 'voxelia_settings';
-const settings = Object.assign({ rd: isTouch ? 4 : 6, sens: 1, autoJump: isTouch, coords: false, hd: !isTouch, fullbright: false }, Store.get(SETTINGS_KEY) || {});
+const settings = Object.assign({ rd: isTouch ? 4 : 6, sens: 1, autoJump: isTouch, coords: false, hd: !isTouch, fullbright: false, fullscreen: true }, Store.get(SETTINGS_KEY) || {});
 const saveSettings = () => Store.set(SETTINGS_KEY, settings);
 
 /* ---------- audio (tiny synth) ---------- */
@@ -187,6 +187,7 @@ function addItem(id, n) {
   for (let i = 0; i < 36 && n > 0; i++) { if (!G.inv[i]) { const k = Math.min(n, st); G.inv[i] = { id, n: k }; n -= k; } }
   updateHotbar(); return n;
 }
+function addItemFits(id) { const st = stackOf(id); return G.inv.some(s => !s || (s.id === id && s.n < st)); }
 const matches = (id, want) => typeof want === 'string' ? GROUPS[want].includes(id) : id === want;
 function countItem(want) { let c = 0; for (const s of G.inv) if (s && matches(s.id, want)) c += s.n; return c; }
 function removeItem(want, n) { for (let i = 35; i >= 0 && n > 0; i--) { const s = G.inv[i]; if (s && matches(s.id, want)) { const k = Math.min(n, s.n); s.n -= k; n -= k; if (!s.n) G.inv[i] = null; } } updateHotbar(); }
@@ -204,6 +205,7 @@ function findSpawn(terrain) {
 }
 function startWorld(meta, opts) {
   opts = opts || {};
+  if (window.goFullscreen) goFullscreen();
   audioInit();
   if (G.world) teardown();
   G.meta = meta; meta.last = Date.now(); saveWorldList(meta);
@@ -254,6 +256,7 @@ const playerModel = makeHumanoid('player'); playerModel.visible = false; scene.a
 const tmpV = new THREE.Vector3();
 function eyePos() { const P = G.player; return new THREE.Vector3(P.pos.x, P.pos.y + (P.sneak ? 1.47 : 1.62), P.pos.z); }
 function lookDir() { const P = G.player; const cp = Math.cos(P.pitch); return new THREE.Vector3(-Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp); }
+let targetPlayer = null;
 let target = null, targetMob = null, breaking = null, breakCD = 0, lastAttack = 0;
 
 function update(dt) {
@@ -293,10 +296,14 @@ function update(dt) {
     const dist = Math.hypot(d.pos.x - P.pos.x, d.pos.y - (P.pos.y + 0.6), d.pos.z - P.pos.z);
     if (!P.dead && d.age > 0.4 && dist < 3 && dist > 0.9) { d.vel.x += (P.pos.x - d.pos.x) * dt * 30; d.vel.z += (P.pos.z - d.pos.z) * dt * 30; d.vel.y += ((P.pos.y + 0.6) - d.pos.y) * dt * 30; }
     if (!P.dead && d.age > 0.4 && dist < 1.3) {
-      const left = addItem(d.id, d.n);
-      if (left < d.n) { sfx('pop'); d.n = left; if (!left) d.gone = true; }
+      if (d.netKey) { // online: claim it first so only one player gets it
+        if (!d.claiming && addItemFits(d.id)) { d.claiming = true; MP.claim(d).then(ok => { if (!ok) { d.claiming = false; return; } d.gone = true; const left = addItem(d.id, d.n); sfx('pop'); if (left) spawnDrop(d.id, left, G.player.pos.x, G.player.pos.y + 0.5, G.player.pos.z); }); }
+      } else {
+        const left = addItem(d.id, d.n);
+        if (left < d.n) { sfx('pop'); d.n = left; if (!left) d.gone = true; }
+      }
     }
-    if (d.age > 300 || d.pos.y < -10) d.gone = true;
+    if (d.age > 300 || d.pos.y < -10) { d.gone = true; if (d.netKey && window.MP) MP.dropGone(d); }
   }
   for (const d of G.drops.filter(d => d.gone)) { scene.remove(d.mesh); d.mesh.material.dispose(); }
   G.drops = G.drops.filter(d => !d.gone);
@@ -326,7 +333,7 @@ function update(dt) {
 }
 
 function spawnMob(type, x, y, z) { const m = new Mob(type, x, y, z); G.mobs.push(m); scene.add(m.model); return m; }
-function spawnDrop(id, n, x, y, z) { const d = new Drop(id, n, x, y, z, entMat()); G.drops.push(d); scene.add(d.mesh); return d; }
+function spawnDrop(id, n, x, y, z, remote) { const d = new Drop(id, n, x, y, z, entMat()); G.drops.push(d); scene.add(d.mesh); if (!remote && window.MP && MP.active) MP.drop(d); return d; }
 function trySpawnGloom() {
   const P = G.player, W = G.world;
   if (G.mobs.filter(m => m.def.hostile).length >= 6) return;
@@ -484,7 +491,9 @@ function interact(dt) {
   target = P.dead ? null : W.raycast(eye, dir, creative ? 6 : 5);
   targetMob = null; let best = target ? target.t : 4;
   if (!P.dead) for (const m of G.mobs) { const t = m.rayHit(eye, dir); if (t >= 0 && t < Math.min(best, 3.6)) { best = t; targetMob = m; } }
-  if (target && !targetMob) {
+  targetPlayer = null;
+  if (!P.dead && window.MP && MP.active) { const hp = MP.rayPlayers(eye, dir); if (hp && hp.t < Math.min(best, 3.6)) { best = hp.t; targetPlayer = hp; targetMob = null; } }
+  if (target && !targetMob && !targetPlayer) {
     const d = BLOCKS[target.id]; selBox.visible = true;
     if (d.shape === 'torch') { selBox.scale.set(0.3, 0.65, 0.3); const o = target.id >= 68 ? WALL_TORCH_DIR[target.id - 68] : [0, 0]; selBox.position.set(target.x + 0.5 + o[0] * 0.36, target.y + (target.id >= 68 ? 0.52 : 0.32), target.z + 0.5 + o[1] * 0.36); }
     else if (d.shape === 'cross') { selBox.scale.set(0.7, 0.85, 0.7); selBox.position.set(target.x + 0.5, target.y + 0.425, target.z + 0.5); }
@@ -492,7 +501,8 @@ function interact(dt) {
   } else selBox.visible = false;
   if (press.down && !press.moved && performance.now() - press.t0 > HOLD_MS) press.holding = true;
   if (press.down && press.holding && !P.dead && !G.paused && !G.invOpen) {
-    if (targetMob) { if (attackCharge() >= 1) attackMob(targetMob); breaking = null; }
+    if (targetPlayer) { if (attackCharge() >= 1) attackPlayer(targetPlayer); breaking = null; }
+    else if (targetMob) { if (attackCharge() >= 1) attackMob(targetMob); breaking = null; }
     else if (target) {
       if (creative) { if (breakCD <= 0) { breakBlock(target); breakCD = 0.24; } breaking = null; }
       else if (breakCD <= 0) {
@@ -511,6 +521,17 @@ function interact(dt) {
 function attackCooldown() { const h = held(); const it = h && ITEMS[h.id]; return (it && it.cd) || 0.4; }
 function attackCharge() { return Math.min(1, (performance.now() - lastAttack) / 1000 / attackCooldown()); }
 function W_ID(m) { const id = G.world.get(Math.floor(m.pos.x), Math.floor(m.pos.y - 0.5), Math.floor(m.pos.z)); return id || 3; }
+function attackPlayer(tp) {
+  const P = G.player; const h = held(); const it = h && ITEMS[h.id];
+  const c = attackCharge(); lastAttack = performance.now(); P.swing = 1;
+  let dmg = (it && it.damage ? it.damage : 1) * (0.2 + 0.8 * c * c);
+  if (it && it.tool === 'mace' && P.fallStart !== null && !P.onGround) {
+    const fall = P.fallStart - P.pos.y;
+    if (fall > 1.5) { dmg += 4 * Math.min(fall, 3) + 2 * clamp(fall - 3, 0, 5) + Math.max(0, fall - 8); P.fallStart = null; P.vel.y = 4; sfx('dig', 1.5); toast('Smash! ' + Math.round(dmg) + ' damage'); }
+  }
+  const d = lookDir(), l = Math.hypot(d.x, d.z) || 1, k = c > 0.85 ? 1 : 0.3;
+  MP.hit(tp, Math.round(dmg * 2) / 2, d.x / l * k, d.z / l * k); sfx('hit', c > 0.85 ? 1 : 0.5); P.exh += 0.1;
+}
 function attackMob(m) {
   const P = G.player; const h = held(); const it = h && ITEMS[h.id];
   const c = attackCharge(); lastAttack = performance.now(); P.swing = 1;
@@ -546,6 +567,7 @@ function breakBlock(t) {
 function useAction() {
   const P = G.player, W = G.world, creative = G.meta.mode === 'creative';
   if (P.dead) return;
+  if (targetPlayer) { attackPlayer(targetPlayer); return; }
   if (targetMob) { attackMob(targetMob); return; }
   const h = held(); const it = h && ITEMS[h.id];
   if (target && isBed(target.id)) { trySleep(target); return; }
@@ -860,6 +882,7 @@ function renderPause() {
   $('#ajLbl').textContent = settings.autoJump ? 'On' : 'Off';
   $('#coLbl').textContent = settings.coords ? 'On' : 'Off';
   $('#fbLbl').textContent = settings.fullbright ? 'On' : 'Off';
+  $('#fsLbl').textContent = settings.fullscreen ? 'On' : 'Off';
   $('#hdLbl').textContent = settings.hd ? 'Sharp' : 'Fast';
   $('#gmLbl').textContent = G.meta.mode === 'creative' ? 'Creative' : 'Survival';
 }
@@ -872,6 +895,7 @@ const tz = $('#tz');
 let lockTried = false, lockSince = 0, lockToasted = false;
 let locked = false, lockFailed = false, mouseUser = !isTouch || !(window.matchMedia && matchMedia('(pointer: coarse)').matches);
 function requestLock() {
+  if (window.goFullscreen) goFullscreen();
   if (locked || !tz.requestPointerLock) return;
   try { const p = tz.requestPointerLock(); if (p && p.catch) p.catch(() => { lockFailed = true; updateLockHint(); }); } catch (e) { lockFailed = true; }
   setTimeout(() => { if (!locked && !lockFailed) { lockFailed = true; updateLockHint(); } }, 1200);
@@ -906,6 +930,7 @@ tz.addEventListener('pointerdown', e => {
     return;
   }
   try { tz.setPointerCapture(e.pointerId); } catch (_) { }
+  if (window.goFullscreen && !document.fullscreenElement) goFullscreen();
   const W = window.innerWidth, H = window.innerHeight;
   if (joy.id === null && e.clientX < W * 0.42 && e.clientY > H * 0.25) {
     joy.id = e.pointerId; joy.cx = e.clientX; joy.cy = e.clientY; joy.x = joy.y = 0;
@@ -994,6 +1019,7 @@ on('#confirmNo', () => show('title'));
 on('#bResume', resumeGame);
 on('#bCam2', cycleCam);
 on('#bAJ', () => { settings.autoJump = !settings.autoJump; saveSettings(); renderPause(); });
+on('#bFS', () => { settings.fullscreen = !settings.fullscreen; saveSettings(); if (settings.fullscreen && window.goFullscreen) goFullscreen(); else if (!settings.fullscreen && document.fullscreenElement) document.exitFullscreen().catch(() => { }); renderPause(); });
 on('#bFB', () => { settings.fullbright = !settings.fullbright; saveSettings(); renderPause(); });
 on('#bCo', () => { settings.coords = !settings.coords; saveSettings(); renderPause(); });
 on('#bHD', () => { settings.hd = !settings.hd; saveSettings(); resize(); renderPause(); });

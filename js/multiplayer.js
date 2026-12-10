@@ -40,14 +40,14 @@
     startWorld(meta, { edits });
     MP.active = true; MP.code = meta.id;
     document.body.classList.add('online');
-    Net.enter(meta.id, { chunk: onChunk, player: onPlayer, chat: m => addMsg(m.name, m.text) });
+    Net.enter(meta.id, { chunk: onChunk, player: onPlayer, chat: m => addMsg(m.name, m.text), drop: onDrop, hit: onHit });
     addMsg(null, `Online world “${meta.name}”. Invite code: ${meta.id}`);
   }
   MP.leave = function () {
     if (!MP.active) return;
     Net.leave(); MP.active = false; MP.code = null;
     for (const o of others.values()) scene.remove(o.model);
-    others.clear(); document.body.classList.remove('online'); closeChat();
+    others.clear(); netDrops.clear(); document.body.classList.remove('online'); closeChat();
   };
 
   /* ---------- blocks ---------- */
@@ -95,10 +95,48 @@
       u.head.rotation.x = -o.pitch * 0.8;
       const sw = sp > 0.3 ? Math.sin(o.walk) * 0.7 : 0;
       u.legR.rotation.x = sw; u.legL.rotation.x = -sw; u.armL.rotation.x = -sw * 0.8; u.armR.rotation.x = sw * 0.8;
-      const l = envLight(G.world, o.pos.x, o.pos.y + 1, o.pos.z, 0.14);
-      m.traverse(n => { if (n.material && Array.isArray(n.material)) for (const mt of n.material) mt.color.setScalar(l); });
+      const l = envLight(G.world, o.pos.x, o.pos.y + 1, o.pos.z, 0.14); o.hurtT = Math.max(0, (o.hurtT || 0) - dt); const red = o.hurtT > 0;
+      m.traverse(n => { if (n.material && Array.isArray(n.material)) for (const mt of n.material) mt.color.setRGB(l, red ? l * 0.4 : l, red ? l * 0.4 : l); });
     }
   };
+
+  /* ---------- player vs player ---------- */
+  MP.rayPlayers = function (o, d) {
+    let best = null;
+    for (const [uid, p] of others) {
+      const min = [p.pos.x - 0.3, p.pos.y, p.pos.z - 0.3], max = [p.pos.x + 0.3, p.pos.y + 1.8, p.pos.z + 0.3];
+      let t0 = 0, t1 = 99; const oo = [o.x, o.y, o.z], dd = [d.x, d.y, d.z]; let miss = false;
+      for (let i = 0; i < 3; i++) { const inv = 1 / dd[i]; let a = (min[i] - oo[i]) * inv, b = (max[i] - oo[i]) * inv; if (a > b) [a, b] = [b, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, b); if (t1 < t0) { miss = true; break; } }
+      if (!miss && (!best || t0 < best.t)) best = { uid, t: t0 };
+    }
+    return best;
+  };
+  MP.hit = function (tp, dmg, kx, kz) { const o = others.get(tp.uid); if (o) o.hurtT = 0.4; Net.hit(tp.uid, dmg, kx, kz); };
+  let lastHit = 0;
+  function onHit(h) {
+    if (!h || G.state !== 'play' || G.player.dead) return;
+    const now = performance.now(); if (now - lastHit < 450) return; lastHit = now;
+    const from = [...others.entries()].find(([u]) => u === h.from);
+    if (G.meta.mode === 'survival') hurtPlayer(h.dmg, { x: h.kx, z: h.kz });
+    else { G.player.vel.x += h.kx * 7; G.player.vel.z += h.kz * 7; }
+    if (G.player.dead && from) Net.sendChat(myName(), `was defeated by ${from[1].name}`);
+  }
+
+  /* ---------- shared dropped items ---------- */
+  const netDrops = new Map();
+  MP.drop = function (d) {
+    const key = Net.dropKey(); if (!key) return;
+    d.netKey = key; d.mine = true; netDrops.set(key, d);
+    setTimeout(() => Net.putDrop(key, { id: d.id, n: d.n, x: +d.pos.x.toFixed(2), y: +d.pos.y.toFixed(2), z: +d.pos.z.toFixed(2), vx: +d.vel.x.toFixed(2), vy: +d.vel.y.toFixed(2), vz: +d.vel.z.toFixed(2) }), 0);
+  };
+  MP.claim = d => Net.claimDrop(d.netKey);
+  MP.dropGone = d => { if (d.mine) Net.removeDrop(d.netKey); netDrops.delete(d.netKey); };
+  function onDrop(key, v, type) {
+    if (type === 'remove') { const d = netDrops.get(key); if (d) { d.gone = true; netDrops.delete(key); } return; }
+    if (netDrops.has(key) || !v || G.state !== 'play') return;
+    const d = spawnDrop(v.id, v.n, v.x, v.y, v.z, true);
+    d.vel.set(v.vx || 0, v.vy || 0, v.vz || 0); d.netKey = key; netDrops.set(key, d);
+  }
 
   /* ---------- sending my position ---------- */
   let sendT = 0, beatT = 0, last = null;

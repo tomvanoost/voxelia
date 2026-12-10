@@ -46,6 +46,10 @@
     on(F.onChildAdded, players, s => { if (s.key !== Net.uid) h.player(s.key, s.val(), 'add'); });
     on(F.onChildChanged, players, s => { if (s.key !== Net.uid) h.player(s.key, s.val(), 'change'); });
     on(F.onChildRemoved, players, s => { if (s.key !== Net.uid) h.player(s.key, null, 'remove'); });
+    const drops = R(`worlds/${id}/drops`);
+    on(F.onChildAdded, drops, s => h.drop(s.key, s.val(), 'add'));
+    on(F.onChildRemoved, drops, s => h.drop(s.key, null, 'remove'));
+    on(F.onChildAdded, R(`worlds/${id}/hits/${Net.uid}`), s => { h.hit(s.val()); F.remove(s.ref || R(`worlds/${id}/hits/${Net.uid}/${s.key}`)).catch(() => { }); });
     const chat = F.query(R(`worlds/${id}/chat`), F.orderByChild('t'), F.limitToLast(25));
     on(F.onChildAdded, chat, s => h.chat(s.val()));
     meRef = R(`worlds/${id}/players/${Net.uid}`);
@@ -73,6 +77,19 @@
     const batch = pending; pending = {};
     F.update(R(`worlds/${wid}/edits`), batch).catch(e => console.warn('edit sync', e));
   }
+  // Player vs player: the hit is delivered to the target, who applies it and deletes it.
+  Net.hit = function (target, dmg, kx, kz) {
+    if (!wid) return;
+    F.set(F.push(R(`worlds/${wid}/hits/${target}`)), { from: Net.uid, dmg: Math.max(0, Math.min(60, dmg)), kx: Math.max(-2, Math.min(2, kx)), kz: Math.max(-2, Math.min(2, kz)), t: F.serverTimestamp() }).catch(e => console.warn('hit', e));
+  };
+  // Shared dropped items
+  Net.dropKey = () => wid ? F.push(R(`worlds/${wid}/drops`)).key : null;
+  Net.putDrop = function (key, d) { if (wid) F.set(R(`worlds/${wid}/drops/${key}`), Object.assign(d, { by: Net.uid, t: F.serverTimestamp() })).catch(e => console.warn('drop', e)); };
+  Net.claimDrop = async function (key) {
+    if (!wid) return false;
+    try { const r = await F.runTransaction(R(`worlds/${wid}/drops/${key}`), cur => cur === null ? undefined : null); return r.committed; } catch (e) { console.warn('claim', e); return false; }
+  };
+  Net.removeDrop = function (key) { if (wid) F.remove(R(`worlds/${wid}/drops/${key}`)).catch(() => { }); };
   Net.sendChat = function (name, text) {
     if (!wid) return;
     F.set(F.push(R(`worlds/${wid}/chat`)), { uid: Net.uid, name, text: text.slice(0, 200), t: F.serverTimestamp() }).catch(e => console.warn('chat', e));

@@ -15,6 +15,10 @@ A 3D block-building sandbox game that runs in the browser. Mine, build, craft an
 - Touch controls (joystick, look, tap to place, hold to break) and mouse and keyboard
 - Online multiplayer with Firebase: host a world, share the invite code, see each other build, and chat
 
+## Install as an app
+
+Open the game in Chrome or Edge and click **Install Voxelia as an app** on the title screen (on iPad: Share → Add to Home Screen). The app opens fullscreen and works offline. In fullscreen the game locks the keyboard, so Ctrl+W can't close it and the mouse stays on the game's screen; hold Esc to leave fullscreen.
+
 ## Controls
 
 | Action | Touch | Mouse and keyboard |
@@ -43,12 +47,15 @@ A 3D block-building sandbox game that runs in the browser. Mine, build, craft an
 | `js/game.js` | Game loop, controls, inventory, saving |
 | `js/firebase-config.js` | Firebase project settings (public, protected by the database rules) |
 | `js/net.js` | Firebase connection: sign-in, world data, block changes, players, chat |
-| `js/multiplayer.js` | Hosting and joining, other players, chat, invite codes |
+| `js/multiplayer.js` | Hosting and joining, other players, chat, invite codes, hits, shared drops |
+| `js/app.js` | Install button, offline cache, fullscreen and keyboard lock, leave-page check |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Web app files: offline cache, app name and icons |
+| `database.rules.json` | Firebase security rules |
 
 Run it locally by opening `index.html` in a browser. Worlds are saved in the browser's local storage.
 
 ## Multiplayer
 
-Open **Multiplayer** on the title screen. **Create Online World** hosts a new world; the invite code is shown in chat and in the pause menu. Friends enter the code under **Join**. Block changes, player positions and chat are synced through Firebase Realtime Database. Creatures, dropped items and the time of day are still simulated separately on each player's device.
+Open **Multiplayer** on the title screen. **Create Online World** hosts a new world; the invite code is shown in chat and in the pause menu. Friends enter the code under **Join**. Block changes, player positions, chat, player-vs-player hits and dropped items are synced through Firebase Realtime Database. Creatures and the time of day are still simulated separately on each player's device. The security rules are in `database.rules.json`; paste them into Firebase → Realtime Database → Rules after every change.
 
 Multiplayer needs the game to run from a website such as GitHub Pages; the claude.ai preview blocks online connections.
