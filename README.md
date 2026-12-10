@@ -1,0 +1,43 @@
+# Voxelia
+
+A 3D block-building sandbox game that runs in the browser. Mine, build, craft and explore infinite worlds on a tablet or a computer.
+
+**Play:** https://tomvanoost.github.io/voxelia/ (after GitHub Pages is turned on)
+
+## Features
+
+- Survival and Creative modes, Normal or Flat worlds, seeds, several saved worlds
+- Infinite terrain with biomes, caves, ores, villages, towers, pyramids, igloos and underground trial chambers
+- Trial spawners with skeletons, spiders and breezes that drop rewards when you beat them
+- Crafting with a 2×2 grid in your inventory and a 3×3 grid at a Crafting Table
+- Iron armor, tools, the mace (more damage the further you fall), buckets and flowing water
+- Torches and lamps that light up the world, a day and night cycle, a Full Bright option
+- Touch controls (joystick, look, tap to place, hold to break) and mouse and keyboard
+
+## Controls
+
+| Action | Touch | Mouse and keyboard |
+| --- | --- | --- |
+| Move | Left thumb joystick | W A S D |
+| Look | Drag with right thumb | Move the mouse |
+| Place / use | Tap | Click or right-click |
+| Break / attack | Hold | Hold left click |
+| Jump (double-tap to fly in Creative) | Jump button | Space |
+| Sneak / fly down | Sneak button | Shift |
+| Inventory | ⋯ on the hotbar | E |
+| Camera view | Camera button | V |
+| Pause | Pause button | Esc |
+
+## Files
+
+| File | What it does |
+| --- | --- |
+| `index.html` | The page: menus, HUD and touch controls |
+| `style.css` | All styles |
+| `js/three.min.js` | three.js r157, the 3D library |
+| `js/core.js` | Noise, textures, blocks, items and recipes |
+| `js/world.js` | Terrain and structure generation, chunk meshing, lighting |
+| `js/entities.js` | Physics, creatures, projectiles, dropped items |
+| `js/game.js` | Game loop, controls, inventory, saving |
+
+Run it locally by opening `index.html` in a browser. Worlds are saved in the browser's local storage.

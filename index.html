@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Voxelia</title>
+<meta name="claude:search" content="Voxelia is a 3D block-building sandbox game that runs in the browser, in the style of classic voxel survival games. Players create Survival or Creative worlds, flat or with infinite generated terrain, villages and ruins, then mine, build, craft and fight night creatures. It has touch controls with a joystick and jump button for tablets, plus mouse and keyboard.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- TITLE -->
+<div id="title" class="screen dirt">
+  <h1 class="logo">VOXEL<span>IA</span></h1>
+  <p class="tag">Infinite worlds in your browser</p>
+  <div class="panel">
+    <div id="worlds"></div>
+    <button class="btn" id="bNew">Create New World</button>
+  </div>
+  <p class="foot">Worlds save in this browser. Touch: left thumb moves, right thumb looks · tap to place, hold to break.<br>Desktop: WASD, mouse, Space, Shift, E, 1–9, V for camera.</p>
+</div>
+
+<!-- CREATE -->
+<div id="create" class="screen dirt hidden">
+  <div class="panel">
+    <h2>Create New World</h2>
+    <label class="f">World name<input type="text" id="wname" maxlength="32" value="My World"></label>
+    <div class="f"><b>Game mode</b></div>
+    <div class="seg">
+      <button class="btn on" data-g="mode" data-v="survival">Survival<small>Health, hunger, mining takes time</small></button>
+      <button class="btn" data-g="mode" data-v="creative">Creative<small>Fly, every block, instant break</small></button>
+    </div>
+    <div class="f"><b>World type</b></div>
+    <div class="seg">
+      <button class="btn on" data-g="type" data-v="normal">Normal<small>Biomes, caves, trees, villages</small></button>
+      <button class="btn" data-g="type" data-v="flat">Flat<small>Flat grass, great for building</small></button>
+    </div>
+    <label class="f">Seed (optional)<input type="text" id="wseed" maxlength="40" placeholder="Leave blank for random"></label>
+    <div class="row2"><button class="btn" id="bBack">Back</button><button class="btn" id="bCreate">Create World</button></div>
+  </div>
+</div>
+
+<!-- LOADING -->
+<div id="loading" class="screen dirt hidden">
+  <h2>Generating world</h2>
+  <div class="lb"><div id="loadbar"></div></div>
+  <p id="loadtxt">Building terrain…</p>
+</div>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="tz"></div>
+  <div id="hurt"></div>
+  <div id="cross"></div>
+  <div id="cool" style="display:none"><i></i></div>
+  <div id="coords" style="display:none"></div>
+  <div id="msg"></div>
+  <div id="lockHint" class="hidden"><b>Click to play</b><small></small></div>
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <button class="tbtn" id="bJump" aria-label="Jump"><svg viewBox="0 0 40 40"><path d="M8 26 L20 12 L32 26"/></svg></button>
+  <button class="tbtn" id="bSneak" aria-label="Sneak"><svg viewBox="0 0 40 40"><path d="M10 14 L20 26 L30 14"/><path d="M8 32 H32"/></svg></button>
+  <button class="tbtn" id="bFlyDown" aria-label="Fly down" style="display:none"><svg viewBox="0 0 40 40"><path d="M8 14 L20 28 L32 14"/></svg></button>
+  <button class="tbtn top" id="bCam" aria-label="Change camera"><svg viewBox="0 0 26 26"><rect x="3" y="7" width="20" height="14"/><path d="M9 7 L11 3 H15 L17 7"/><rect x="10" y="11" width="6" height="6"/></svg></button>
+  <button class="tbtn top" id="bPause" aria-label="Pause"><svg viewBox="0 0 26 26"><path d="M9 5 V21 M17 5 V21"/></svg></button>
+  <div id="stats"><div class="lcol"><div id="armorbar"></div><div id="hearts"></div></div><div id="food"></div></div>
+  <div id="hotbar"></div>
+</div>
+<div id="sleep"></div>
+
+<!-- PAUSE -->
+<div id="pause" class="screen hidden">
+  <div class="panel">
+    <h2>Game Paused</h2>
+    <button class="btn" id="bResume">Back to Game</button>
+    <div class="set"><span>Camera</span><button class="btn" id="bCam2"><span id="camLbl"></span></button></div>
+    <div class="set"><span>Game mode</span><button class="btn" id="bGM"><span id="gmLbl"></span></button></div>
+    <div class="set col"><div class="lbl"><span>Render distance</span><span id="rdVal"></span></div><input type="range" id="rd" min="2" max="10" step="1"></div>
+    <div class="set col"><div class="lbl"><span>Look sensitivity</span><span id="sensVal"></span></div><input type="range" id="sens" min="0.3" max="2.5" step="0.05"></div>
+    <div class="set"><span>Auto-jump</span><button class="btn" id="bAJ"><span id="ajLbl"></span></button></div>
+    <div class="set"><span>Graphics</span><button class="btn" id="bHD"><span id="hdLbl"></span></button></div>
+    <div class="set"><span>Full bright</span><button class="btn" id="bFB"><span id="fbLbl"></span></button></div>
+    <div class="set"><span>Show coordinates</span><button class="btn" id="bCo"><span id="coLbl"></span></button></div>
+    <button class="btn" id="bQuit">Save &amp; Quit to Title</button>
+  </div>
+</div>
+
+<!-- INVENTORY -->
+<div id="inv" class="screen hidden">
+  <div class="ibox">
+    <div class="ihead"><h3 id="invTitle">Inventory</h3><div style="display:flex;gap:8px"><button class="btn" id="bClear">Clear slot</button><button class="btn" id="bInvClose">Done</button></div></div>
+    <div id="ctabs"><button class="btn" data-t="blocks">Building</button><button class="btn" data-t="nature">Nature</button><button class="btn" data-t="items">Tools &amp; Items</button></div>
+    <div class="ibody">
+      <div>
+        <div id="armorSlots"></div>
+        <div class="grid" id="cgrid"></div>
+        <div class="grid" id="igrid"></div>
+        <div class="sep"></div>
+        <div class="grid" id="ihot"></div>
+        <p id="invHint"></p>
+      </div>
+      <div id="craft"><h4 id="craftHdr">Crafting</h4><div class="cwrap"><div id="cg" class="grid"></div><span class="arrow" aria-hidden="true"></span><button class="slot out" id="cout" aria-label="Crafting result"></button></div><h4>Recipe book</h4><div id="recipes"></div></div>
+    </div>
+  </div>
+</div>
+
+<!-- DEATH / CONFIRM -->
+<div id="death" class="screen hidden"><div class="panel"><h2>You died!</h2><button class="btn" id="bRespawn">Respawn</button><button class="btn" id="bDeathQuit">Title Screen</button></div></div>
+<div id="confirm" class="screen dirt hidden"><div class="panel"><h2 id="confirmText"></h2><div class="row2"><button class="btn" id="confirmNo">Cancel</button><button class="btn" id="confirmYes">Delete</button></div></div></div>
+
+<script src="js/three.min.js"></script>
+<script>document.body.classList.toggle('touch', ('ontouchstart' in window) || navigator.maxTouchPoints > 0);</script>
+<script src="js/core.js"></script>
+<script src="js/world.js"></script>
+<script src="js/entities.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
